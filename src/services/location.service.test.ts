@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from "vitest";
-import { AIRPORTS_BY_IATA } from "../constants/location.constants";
 import { UnresolvedTimezoneError } from "../domain/errors";
 import type { Place } from "../generated/prisma/client";
 import type { ILocationRepository } from "../repositories/interfaces/ILocationRepository";
@@ -88,24 +87,25 @@ describe("LocationService", () => {
     expect(repository.findByCoordinates).not.toHaveBeenCalled();
   });
 
-  it("uses the static airport only when the database has no match", async () => {
+  it("fails explicitly on a repository miss, even for a formerly static airport", async () => {
     const { repository, service } = setup();
     repository.findByIataCode.mockResolvedValue(null);
 
     await expect(
       service.resolve(transaction, { source: "iata", iataCode: "NRT" }),
-    ).resolves.toEqual({
-      ...AIRPORTS_BY_IATA.NRT,
-      iataCode: "NRT",
-      placeId: null,
-    });
+    ).rejects.toThrow(
+      new UnresolvedTimezoneError(
+        "No authoritative IANA zone exists for IATA code NRT",
+      ),
+    );
     expect(repository.findByIataCode).toHaveBeenCalledExactlyOnceWith(
       transaction,
       "NRT",
     );
+    expect(repository.findByCoordinates).not.toHaveBeenCalled();
   });
 
-  it("does not hide a database failure behind the fallback", async () => {
+  it("propagates a database failure", async () => {
     const { repository, service } = setup();
     const failure = new Error("database unavailable");
     repository.findByIataCode.mockRejectedValue(failure);
@@ -128,7 +128,7 @@ describe("LocationService", () => {
     );
   });
 
-  it("does not use the fallback for an incomplete database place", async () => {
+  it("rejects an incomplete database place", async () => {
     const { repository, service } = setup();
     repository.findByIataCode.mockResolvedValue(databasePlace({ city: null }));
 
@@ -137,7 +137,7 @@ describe("LocationService", () => {
     ).rejects.toBeInstanceOf(UnresolvedTimezoneError);
   });
 
-  it("does not use the fallback for an invalid stored IANA zone", async () => {
+  it("rejects an invalid stored IANA zone", async () => {
     const { repository, service } = setup();
     repository.findByIataCode.mockResolvedValue(
       databasePlace({ ianaZone: "Not/A_Real_Zone" }),
