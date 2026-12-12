@@ -100,3 +100,31 @@ export function storedDateToTimeOnly(value: Date): string {
     "Invalid stored local time",
   ).toFormat("HH:mm:ss");
 }
+
+/**
+ * Serializes a Unix timestamp in seconds (as in a JWT `exp`) as a UTC ISO-8601
+ * string with milliseconds.
+ */
+export function epochSecondsToUtcIso(seconds: number): string {
+  const result = requireValid(
+    DateTime.fromSeconds(seconds, { zone: "UTC" }),
+    "Invalid epoch seconds",
+  ).toISO();
+
+  if (result === null) {
+    throw new Error("Could not serialize epoch seconds");
+  }
+
+  return result;
+}
+
+/** The instant `seconds` from now, as a UTC ISO-8601 string. */
+export function utcIsoAfterNow(seconds: number): string {
+  const result = DateTime.utc().plus({ seconds }).toISO();
+
+  if (result === null) {
+    throw new Error("Could not serialize the expiry instant");
+  }
+
+  return result;
+}

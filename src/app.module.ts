@@ -5,6 +5,7 @@ import { ZodSerializerInterceptor, ZodValidationPipe } from "nestjs-zod";
 import { appConfig } from "./config/app.config";
 import { authConfig } from "./config/auth.config";
 import { databaseConfig } from "./config/database.config";
+import { supabaseAuthConfig } from "./config/supabase-auth.config";
 import { validateEnvironment } from "./config/environment.schema";
 import { HealthController } from "./controllers/health.controller";
 import { OpenApiController } from "./controllers/openapi.controller";
@@ -24,7 +25,7 @@ import { OpenApiDocumentService } from "./openapi/openapi-document.service";
       cache: true,
       expandVariables: false,
       isGlobal: true,
-      load: [appConfig, authConfig, databaseConfig],
+      load: [appConfig, authConfig, databaseConfig, supabaseAuthConfig],
       validate: validateEnvironment,
     }),
     DatabaseModule,

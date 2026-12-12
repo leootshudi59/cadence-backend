@@ -47,3 +47,32 @@ export class UniqueConstraintViolationError extends Error {
     this.name = "UniqueConstraintViolationError";
   }
 }
+
+/**
+ * Login or refresh was refused. It deliberately says nothing about WHY — wrong
+ * password, unknown account, unconfirmed account and dead refresh token all
+ * look the same — so the response cannot be used to find out which accounts
+ * exist.
+ */
+export class AuthenticationFailedError extends Error {
+  constructor() {
+    super("Authentication failed");
+    this.name = "AuthenticationFailedError";
+  }
+}
+
+/** The identity provider could not be reached or answered unusably. */
+export class AuthServiceUnavailableError extends Error {
+  constructor() {
+    super("Authentication service unavailable");
+    this.name = "AuthServiceUnavailableError";
+  }
+}
+
+/** The identity provider is rate-limiting this API. */
+export class AuthRateLimitedError extends Error {
+  constructor() {
+    super("Authentication rate limited");
+    this.name = "AuthRateLimitedError";
+  }
+}

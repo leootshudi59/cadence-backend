@@ -23,6 +23,9 @@ const claims: VerifiedSupabaseClaims = {
 };
 
 const expectedPaths = [
+  "/auth/login",
+  "/auth/logout",
+  "/auth/refresh",
   "/bookings/{bookingId}/travelers",
   "/bookings/{bookingId}/travelers/{bookingTravelerId}",
   "/health",
@@ -39,8 +42,14 @@ const expectedPaths = [
   "/trips/{tripId}/violations",
 ] as const;
 
+/** Reachable without a bearer token: they carry no `security` requirement. */
+const publicPaths = ["/health", "/auth/login", "/auth/refresh"];
+
 const expectedOperations = [
   ["get", "/health", 200],
+  ["post", "/auth/login", 200],
+  ["post", "/auth/refresh", 200],
+  ["post", "/auth/logout", 204],
   ["get", "/openapi.json", 200],
   ["get", "/profile", 200],
   ["put", "/profile", 200],
@@ -177,7 +186,9 @@ describe("Nest Express and OpenAPI contract", () => {
         operation.responses[String(successStatus)],
         `${method.toUpperCase()} ${path} response ${successStatus}`,
       ).toBeDefined();
-      if (path !== "/health") {
+      if (publicPaths.includes(path)) {
+        expect(operation.security, `${path} is public`).toBeUndefined();
+      } else {
         expect(operation.security).toEqual([{ bearerAuth: [] }]);
       }
     }
@@ -190,6 +201,6 @@ describe("Nest Express and OpenAPI contract", () => {
         ).length,
       0,
     );
-    expect(operationCount).toBe(30);
+    expect(operationCount).toBe(33);
   });
 });

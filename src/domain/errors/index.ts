@@ -1,4 +1,7 @@
 export {
+  AuthenticationFailedError,
+  AuthRateLimitedError,
+  AuthServiceUnavailableError,
   ConflictError,
   InvalidFlightScheduleError,
   InvalidInputError,

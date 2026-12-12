@@ -16,10 +16,12 @@ export {
   assertIanaZone,
   compareStoredDates,
   dateOnlyToStoredDate,
+  epochSecondsToUtcIso,
   localDateTimeToStoredDate,
   storedDateToDateOnly,
   storedDateToTimeOnly,
   storedDateToUtcIso,
   timeOnlyToStoredDate,
+  utcIsoAfterNow,
   utcNowStoredDate,
 } from "./storage";
