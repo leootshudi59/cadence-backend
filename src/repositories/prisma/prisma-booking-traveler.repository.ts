@@ -10,9 +10,7 @@ import type { RlsTransactionClient } from "../types";
 import { rethrowPersistenceError } from "./prisma-errors";
 
 @Injectable()
-export class PrismaBookingTravelerRepository
-  implements IBookingTravelerRepository
-{
+export class PrismaBookingTravelerRepository implements IBookingTravelerRepository {
   async create(
     transaction: RlsTransactionClient,
     input: BookingTravelerPersistenceInput,
@@ -33,6 +31,16 @@ export class PrismaBookingTravelerRepository
     return transaction.bookingTraveler.findMany({
       where: { bookingId },
       orderBy: { id: "asc" },
+    });
+  }
+
+  findAllForTrip(
+    transaction: RlsTransactionClient,
+    tripId: string,
+  ): Promise<BookingTraveler[]> {
+    return transaction.bookingTraveler.findMany({
+      where: { booking: { tripId } },
+      orderBy: [{ bookingId: "asc" }, { id: "asc" }],
     });
   }
 

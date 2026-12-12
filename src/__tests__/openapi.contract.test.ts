@@ -36,6 +36,7 @@ const expectedPaths = [
   "/trips/{tripId}/bookings/{bookingId}",
   "/trips/{tripId}/participants",
   "/trips/{tripId}/participants/{participantId}",
+  "/trips/{tripId}/violations",
 ] as const;
 
 const expectedOperations = [
@@ -58,6 +59,7 @@ const expectedOperations = [
   ["get", "/trips/{tripId}/participants/{participantId}", 200],
   ["patch", "/trips/{tripId}/participants/{participantId}", 200],
   ["delete", "/trips/{tripId}/participants/{participantId}", 200],
+  ["get", "/trips/{tripId}/violations", 200],
   ["post", "/trips/{tripId}/bookings", 201],
   ["get", "/trips/{tripId}/bookings", 200],
   ["get", "/trips/{tripId}/bookings/{bookingId}", 200],
@@ -188,6 +190,6 @@ describe("Nest Express and OpenAPI contract", () => {
         ).length,
       0,
     );
-    expect(operationCount).toBe(29);
+    expect(operationCount).toBe(30);
   });
 });
