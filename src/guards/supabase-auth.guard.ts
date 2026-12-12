@@ -11,7 +11,7 @@ import { Reflector } from "@nestjs/core";
 import type { Request } from "express";
 import { SupabaseJwtVerifier } from "../auth/supabase-jwt-verifier";
 import type { RequestAuth } from "../auth/types";
-import { IS_PUBLIC_ROUTE } from "../constants/auth.constants";
+import { IS_PUBLIC_ROUTE, PUBLIC_ROUTES } from "../constants/auth.constants";
 import { IDENTITY_REPOSITORY } from "../constants/repository-tokens.constants";
 import type { IIdentityRepository } from "../repositories/interfaces/IIdentityRepository";
 import { RlsUnitOfWork } from "../repositories/rls-unit-of-work";
@@ -48,8 +48,10 @@ export class SupabaseAuthGuard implements CanActivate {
 
     if (
       markedPublic === true &&
-      request.method === "GET" &&
-      request.path === "/health"
+      PUBLIC_ROUTES.some(
+        (route) =>
+          route.method === request.method && route.path === request.path,
+      )
     ) {
       return true;
     }

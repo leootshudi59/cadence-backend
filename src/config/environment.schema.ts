@@ -26,6 +26,7 @@ export const environmentSchema = z
       .default("development"),
     PORT: z.coerce.number().int().min(1).max(65_535).default(3001),
     RLS_CLIENT_PASSWORD: z.string().min(1),
+    SUPABASE_ANON_KEY: z.string().trim().min(1),
   })
   .passthrough();
 

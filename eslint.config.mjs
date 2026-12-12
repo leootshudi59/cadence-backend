@@ -72,6 +72,11 @@ export default tseslint.config(
                 "src/domain must not depend on Prisma — that belongs in src/repositories.",
             },
             {
+              group: ["@supabase/*"],
+              message:
+                "src/domain must not depend on the Supabase SDK — calling Supabase belongs in src/auth and src/services.",
+            },
+            {
               group: ["@nestjs/*", "express", "express/*"],
               message:
                 "src/domain must not depend on NestJS or Express — it is pure business logic with no I/O.",

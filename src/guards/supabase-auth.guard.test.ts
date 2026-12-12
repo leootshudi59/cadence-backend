@@ -1,4 +1,10 @@
-import { Controller, Get, Module, type INestApplication } from "@nestjs/common";
+import {
+  Controller,
+  Get,
+  Module,
+  Post,
+  type INestApplication,
+} from "@nestjs/common";
 import { APP_FILTER, APP_GUARD, Reflector } from "@nestjs/core";
 import { Test } from "@nestjs/testing";
 import type { Server } from "node:http";
@@ -34,6 +40,38 @@ class GuardTestController {
   @Get("not-health")
   @Public()
   notActuallyPublic(): { ok: true } {
+    return { ok: true };
+  }
+
+  @Post("auth/login")
+  @Public()
+  login(): { ok: true } {
+    return { ok: true };
+  }
+
+  @Post("auth/refresh")
+  @Public()
+  refresh(): { ok: true } {
+    return { ok: true };
+  }
+
+  // Marked public, but NOT on the allow-list.
+  @Post("auth/signup")
+  @Public()
+  signup(): { ok: true } {
+    return { ok: true };
+  }
+
+  // On the allow-list's path, but with a method that is not.
+  @Get("auth/login")
+  @Public()
+  loginPage(): { ok: true } {
+    return { ok: true };
+  }
+
+  // Never marked public.
+  @Post("auth/logout")
+  logout(): { ok: true } {
     return { ok: true };
   }
 
@@ -107,11 +145,46 @@ describe("SupabaseAuthGuard", () => {
     await app.close();
   });
 
-  it("keeps only GET /health public", async () => {
+  it("keeps only the listed routes public", async () => {
     await request(httpServer(app)).get("/health").expect(200);
     await request(httpServer(app)).get("/not-health").expect(401, {
       error: "Unauthorized",
     });
+  });
+
+  it("opens POST /auth/login and POST /auth/refresh without a token", async () => {
+    await request(httpServer(app)).post("/auth/login").expect(201);
+    await request(httpServer(app)).post("/auth/refresh").expect(201);
+  });
+
+  it("needs BOTH the public marker and an exact allow-listed method and path", async () => {
+    // marked public, not listed
+    await request(httpServer(app)).post("/auth/signup").expect(401, {
+      error: "Unauthorized",
+    });
+    // marked public, listed path but a different method
+    await request(httpServer(app)).get("/auth/login").expect(401, {
+      error: "Unauthorized",
+    });
+    // listed, but a trailing slash is a different path: fails closed
+    await request(httpServer(app)).post("/auth/login/").expect(401, {
+      error: "Unauthorized",
+    });
+    // never marked public
+    await request(httpServer(app)).post("/auth/logout").expect(401, {
+      error: "Unauthorized",
+    });
+  });
+
+  it("still verifies the bearer token on a route that is not public", async () => {
+    await request(httpServer(app))
+      .post("/auth/logout")
+      .set("Authorization", "Bearer invalid")
+      .expect(401, { error: "Unauthorized" });
+    await request(httpServer(app))
+      .post("/auth/logout")
+      .set("Authorization", "Bearer valid")
+      .expect(201);
   });
 
   it("rejects missing and invalid bearer tokens", async () => {

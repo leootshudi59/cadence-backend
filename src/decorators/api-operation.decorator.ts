@@ -21,3 +21,19 @@ export function ApiProtectedOperation(
     ApiResponse({ status: 422, type: ErrorResponseDto }),
   );
 }
+
+/**
+ * OpenAPI metadata for a PUBLIC operation (no bearer token). The 401 here means
+ * "wrong credentials", not "missing token".
+ */
+export function ApiPublicOperation(
+  metadata: ProtectedOperationMetadata,
+): MethodDecorator {
+  return applyDecorators(
+    ApiOperation(metadata),
+    ApiResponse({ status: 400, type: ErrorResponseDto }),
+    ApiResponse({ status: 401, type: ErrorResponseDto }),
+    ApiResponse({ status: 429, type: ErrorResponseDto }),
+    ApiResponse({ status: 503, type: ErrorResponseDto }),
+  );
+}

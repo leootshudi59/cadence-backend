@@ -9,6 +9,9 @@ import {
 import type { Response } from "express";
 import { ZodError } from "zod";
 import {
+  AuthenticationFailedError,
+  AuthRateLimitedError,
+  AuthServiceUnavailableError,
   ConflictError,
   InvalidInputError,
   NotFoundError,
@@ -53,6 +56,23 @@ export class ApiExceptionFilter implements ExceptionFilter {
     if (exception instanceof NotFoundError) {
       return { status: HttpStatus.NOT_FOUND, error: exception.message };
     }
+    // One fixed message per outcome, whatever the cause, so a response never
+    // reveals whether an account exists or what exactly was wrong.
+    if (exception instanceof AuthenticationFailedError) {
+      return { status: HttpStatus.UNAUTHORIZED, error: "Unauthorized" };
+    }
+    if (exception instanceof AuthRateLimitedError) {
+      return {
+        status: HttpStatus.TOO_MANY_REQUESTS,
+        error: "Too many requests",
+      };
+    }
+    if (exception instanceof AuthServiceUnavailableError) {
+      return {
+        status: HttpStatus.SERVICE_UNAVAILABLE,
+        error: "Service unavailable",
+      };
+    }
     if (exception instanceof ConflictError) {
       return { status: HttpStatus.CONFLICT, error: exception.message };
     }
@@ -72,6 +92,9 @@ export class ApiExceptionFilter implements ExceptionFilter {
       }
       if (status === 503) {
         return { status, error: "Service unavailable" };
+      }
+      if (status === 429) {
+        return { status, error: "Too many requests" };
       }
       if (status >= 500) {
         return { status, error: "Internal server error" };
