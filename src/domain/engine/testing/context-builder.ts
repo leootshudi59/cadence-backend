@@ -78,13 +78,25 @@ export function lodging(
   };
 }
 
-/** One movement: where/when it leaves and, when known, where/when it arrives. */
-export type LegMoments = readonly [departure: Moment, arrival: Moment | null];
+/**
+ * One movement: where/when it leaves and, when known, where/when it arrives,
+ * optionally with the travelers recorded on this leg alone.
+ */
+export type LegMoments = readonly [
+  departure: Moment,
+  arrival: Moment | null,
+  travelerIds?: readonly string[],
+];
 
-export function leg([departure, arrival]: LegMoments): EvaluationLeg {
+export function leg([
+  departure,
+  arrival,
+  travelerIds,
+]: LegMoments): EvaluationLeg {
   return {
     departure: endpoint(departure),
     arrival: arrival === null ? null : endpoint(arrival),
+    ...(travelerIds === undefined ? {} : { travelerIds }),
   };
 }
 
@@ -167,4 +179,51 @@ export function coveredTokyoBookings(): EvaluationBooking[] {
       ],
     ]),
   ];
+}
+
+export const LONDON = "Europe/London";
+export const BERLIN = "Europe/Berlin";
+export const ROME = "Europe/Rome";
+
+/**
+ * A Paris trip over the 2027-03-28 clock change on which all six rules fire:
+ * a London → Berlin → Rome flight with a 35-minute connection (touching neither
+ * end of Paris, so no way in or out), a tour and a lunch that overlap for the
+ * same traveler, and no lodging.
+ */
+export function everyRuleFiresContext(): TripContext {
+  return buildContext({
+    trip: buildTrip({
+      ianaZone: PARIS,
+      destinationCity: "Paris",
+      startDate: "2027-03-26",
+      endDate: "2027-03-30",
+    }),
+    bookings: [
+      transport(
+        "flight",
+        "flight",
+        [
+          [
+            ["2027-03-26T08:00", LONDON],
+            ["2027-03-26T10:30", BERLIN],
+          ],
+          [
+            ["2027-03-26T11:05", BERLIN],
+            ["2027-03-26T13:00", ROME],
+          ],
+        ],
+        { travelerIds: ["traveler-1"] },
+      ),
+      activity("tour", ["2027-03-27T10:00", PARIS], {
+        end: endpoint(["2027-03-27T12:00", PARIS]),
+        travelerIds: ["traveler-1"],
+      }),
+      activity("lunch", ["2027-03-27T11:00", PARIS], {
+        kind: "restaurant",
+        end: endpoint(["2027-03-27T12:30", PARIS]),
+        travelerIds: ["traveler-1"],
+      }),
+    ],
+  });
 }

@@ -1,13 +1,14 @@
 import { createZodDto } from "nestjs-zod";
 import { z } from "zod";
-import { dateOnlySchema, uuidSchema } from "../common";
+import { dateOnlySchema, utcDateTimeSchema, uuidSchema } from "../common";
 
 export const violationSeveritySchema = z.enum(["blocking", "warning", "info"]);
 
 /**
  * Where a violation sits on the trip. Dates are local calendar dates in the
- * trip's own time zone; for night rules a date names the night that starts
- * on it.
+ * trip's own time zone (a place's own zone for a clock change there); for
+ * night rules a date names the night that starts on it. An `instant` is a UTC
+ * moment plus the IANA zone of the place where it happens.
  */
 export const violationAnchorSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("date"), date: dateOnlySchema }),
@@ -17,6 +18,11 @@ export const violationAnchorSchema = z.discriminatedUnion("kind", [
     to: dateOnlySchema,
   }),
   z.strictObject({ kind: z.literal("booking"), bookingId: uuidSchema }),
+  z.strictObject({
+    kind: z.literal("instant"),
+    at: utcDateTimeSchema,
+    ianaZone: z.string().min(1),
+  }),
 ]);
 
 export const violationSchema = z.strictObject({

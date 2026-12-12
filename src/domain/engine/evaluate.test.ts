@@ -5,6 +5,7 @@ import {
   buildContext,
   buildTrip,
   coveredTokyoBookings,
+  everyRuleFiresContext,
   lodging,
   PARIS,
   TOKYO,
@@ -32,8 +33,10 @@ describe("evaluateTrip", () => {
     ).toEqual([]);
   });
 
-  it("returns the violations of every family A rule, in a stable order", () => {
+  it("returns the violations of every family A rule, ordered by anchor time then rule id", () => {
     // Paris → London only: no way in, no way out, every night of the trip open.
+    // Same severity, so the order is by anchor time: the way in and the nights
+    // both start on the 10th (tie → rule id), the way out is on the 17th.
     const ctx = buildContext({
       bookings: [
         transport("hop", "flight", [
@@ -47,9 +50,37 @@ describe("evaluateTrip", () => {
 
     expect(evaluateTrip(ctx).map((violation) => violation.ruleId)).toEqual([
       "A.MISSING_OUTBOUND",
-      "A.MISSING_RETURN",
       "A.NIGHT_WITHOUT_LODGING",
+      "A.MISSING_RETURN",
     ]);
+  });
+
+  it("orders families A and B together: severity, then anchor time, then rule id", () => {
+    const violations = evaluateTrip(everyRuleFiresContext());
+
+    expect(
+      violations.map((violation) => [violation.severity, violation.ruleId]),
+    ).toEqual([
+      // blocking, earliest anchor first: the 35-minute connection is on the
+      // 26th, the overlapping tour and lunch on the 27th
+      ["blocking", "B.CONNECTION_TOO_SHORT"],
+      ["blocking", "B.OVERLAPPING_BOOKINGS"],
+      // warnings, all anchored to the start of the 26th except the way out
+      // (the 30th): rule id breaks the tie
+      ["warning", "A.MISSING_OUTBOUND"],
+      ["warning", "A.NIGHT_WITHOUT_LODGING"],
+      ["warning", "A.MISSING_RETURN"],
+      // information last, whatever its date
+      ["info", "B.TIMEZONE_SHIFT_DURING_TRIP"],
+    ]);
+  });
+
+  it("gives a family B result the same order in every run and for every booking order", () => {
+    const ctx = everyRuleFiresContext();
+    const reversed = { ...ctx, bookings: [...ctx.bookings].reverse() };
+
+    expect(evaluateTrip(ctx)).toEqual(evaluateTrip(ctx));
+    expect(evaluateTrip(reversed)).toEqual(evaluateTrip(ctx));
   });
 
   it("is deterministic: same input and same now give the same output", () => {

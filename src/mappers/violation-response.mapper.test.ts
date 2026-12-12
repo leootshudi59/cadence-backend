@@ -54,6 +54,11 @@ describe("violationResponse", () => {
     { kind: "date", date: "2027-03-10" },
     { kind: "date-range", from: "2027-03-10", to: "2027-03-12" },
     { kind: "booking", bookingId },
+    {
+      kind: "instant",
+      at: "2027-04-01T11:50:00.000Z",
+      ianaZone: "Europe/Helsinki",
+    },
   ] as const)(
     "round-trips a %s anchor through the response schema",
     (anchor) => {
@@ -78,6 +83,20 @@ describe("violation response schema", () => {
     "A.NIGHT_2027-03-10",
   ])("rejects the rule id %s", (ruleId) => {
     expect(violationSchema.safeParse({ ...base, ruleId }).success).toBe(false);
+  });
+
+  it.each([
+    { kind: "instant", at: "2027-04-01 11:50", ianaZone: "Europe/Helsinki" },
+    { kind: "instant", at: "2027-04-01T11:50:00.000Z", ianaZone: "" },
+    { kind: "instant", at: "2027-04-01T11:50:00.000Z" },
+    {
+      kind: "instant",
+      at: "2027-04-01T11:50:00.000Z",
+      ianaZone: "Asia/Tokyo",
+      extra: 1,
+    },
+  ])("rejects a malformed instant anchor %j", (anchor) => {
+    expect(violationSchema.safeParse({ ...base, anchor }).success).toBe(false);
   });
 
   it("rejects an unknown severity and an unknown field", () => {

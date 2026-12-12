@@ -1,7 +1,15 @@
 export type { Instant } from "./instant";
 export type { StoredDate } from "./storage";
 export { createInstant, instantFromStoredDate, now } from "./instant";
-export { fromDayNumber, localDateOf, toDayNumber } from "./calendar";
+export {
+  fromDayNumber,
+  localDateOf,
+  startOfLocalDateUtcIso,
+  toDayNumber,
+  utcIsoOf,
+  utcOffsetMinutesAtStartOfDate,
+  zoneOf,
+} from "./calendar";
 export { formatInZone } from "./format";
 export { durationBetween } from "./duration";
 export {

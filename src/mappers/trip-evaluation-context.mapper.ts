@@ -114,10 +114,34 @@ const flightSegmentTimesSchema = z.object({
       z.object({
         departure: flightEndpointTimeSchema,
         arrival: flightEndpointTimeSchema,
+        // Only `travelerId` is read: the seed's embedded `traveler` objects
+        // simply yield no id. Anything unreadable counts as "none recorded".
+        travelers: z
+          .array(z.object({ travelerId: z.string().nullish() }))
+          .catch([]),
       }),
     )
     .min(1),
 });
+
+/**
+ * The travelers recorded on one segment, as the optional `travelerIds` of a
+ * leg: unique, sorted, assigned ids only. A segment that records none leaves
+ * the field out, and the leg falls back to its booking's travelers.
+ */
+function legTravelers(
+  travelers: readonly { travelerId?: string | null | undefined }[],
+): { travelerIds?: readonly string[] } {
+  const ids = [
+    ...new Set(
+      travelers.flatMap((traveler) =>
+        typeof traveler.travelerId === "string" ? [traveler.travelerId] : [],
+      ),
+    ),
+  ].sort();
+
+  return ids.length === 0 ? {} : { travelerIds: ids };
+}
 
 /**
  * Reads a flight's legs from its stored segments, each endpoint in its own
@@ -140,6 +164,7 @@ function flightLegs(booking: Booking): EvaluationLeg[] | null {
 
   try {
     return segments.map((segment, index) => ({
+      ...legTravelers(segment.travelers),
       departure: {
         at: createInstant({
           local: segment.departure.local,

@@ -1,3 +1,4 @@
+import { formatInZone, zoneOf, type Instant } from "../../time";
 import type {
   EvaluationBooking,
   EvaluationBookingKind,
@@ -58,4 +59,13 @@ export function compareText(left: string, right: string): number {
   if (left < right) return -1;
   if (left > right) return 1;
   return 0;
+}
+
+/**
+ * Wall-clock time of an instant in its own zone, for messages:
+ * `2027-04-01 14:50 (Europe/Helsinki)`.
+ */
+export function describeLocal(instant: Instant): string {
+  const zone = zoneOf(instant);
+  return `${formatInZone(instant, zone)} (${zone})`;
 }

@@ -59,6 +59,11 @@ export type EvaluationLeg = {
   departure: EvaluationEndpoint;
   /** Null when the booking records a departure but no arrival. */
   arrival: EvaluationEndpoint | null;
+  /**
+   * Travelers known to be on this leg, when the booking records them per leg.
+   * Absent when it does not; a leg then falls back to its booking's travelers.
+   */
+  travelerIds?: readonly string[];
 };
 
 export type EvaluationBooking = {

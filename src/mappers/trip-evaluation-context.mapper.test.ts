@@ -388,6 +388,72 @@ describe("toTripContext", () => {
       expect(legs).toHaveLength(2);
     });
 
+    it("reads the travelers recorded on each flight segment into its leg", () => {
+      const details = apiFlightDetails();
+      details.segments[0]!.travelers = [
+        { travelerId: "traveler-b", seat: "12A" },
+        { travelerId: "traveler-a", seat: "12B" },
+        { travelerId: "traveler-a", seat: "12B" },
+      ];
+      details.segments[1]!.travelers = [
+        { travelerId: "traveler-a", seat: "12B" },
+      ];
+
+      const legs = toTripContext(
+        snapshot({ bookings: [bookingRow({ type: "FLIGHT", details })] }),
+        NOW,
+      ).bookings[0]?.legs;
+
+      expect(legs?.map((leg) => leg.travelerIds)).toEqual([
+        ["traveler-a", "traveler-b"],
+        ["traveler-a"],
+      ]);
+    });
+
+    it("leaves a leg's travelers out when its segment records none, so the booking's apply", () => {
+      const withNone = apiFlightDetails();
+      withNone.segments[0]!.travelers = [];
+      // the seed's embedded `traveler` objects carry no travelerId
+      const seedShaped = apiFlightDetails();
+      seedShaped.segments[1]!.travelers = [
+        { traveler: { id: "trav_1", name: "Leo" }, seat: "14C" },
+      ] as unknown as (typeof seedShaped.segments)[number]["travelers"];
+
+      const first = toTripContext(
+        snapshot({
+          bookings: [bookingRow({ type: "FLIGHT", details: withNone })],
+        }),
+        NOW,
+      ).bookings[0]?.legs;
+      const second = toTripContext(
+        snapshot({
+          bookings: [bookingRow({ type: "FLIGHT", details: seedShaped })],
+        }),
+        NOW,
+      ).bookings[0]?.legs;
+
+      expect(first?.[0]).not.toHaveProperty("travelerIds");
+      expect(first?.[1]?.travelerIds).toEqual(["traveler-1"]);
+      expect(second?.[1]).not.toHaveProperty("travelerIds");
+    });
+
+    it("ignores a null traveler id and survives an unreadable travelers field", () => {
+      const details = apiFlightDetails();
+      details.segments[0]!.travelers = [
+        { travelerId: null, seat: "12A" },
+      ] as unknown as (typeof details.segments)[number]["travelers"];
+      (details.segments[1] as { travelers: unknown }).travelers = "not a list";
+
+      const legs = toTripContext(
+        snapshot({ bookings: [bookingRow({ type: "FLIGHT", details })] }),
+        NOW,
+      ).bookings[0]?.legs;
+
+      expect(legs).toHaveLength(2);
+      expect(legs?.[0]).not.toHaveProperty("travelerIds");
+      expect(legs?.[1]).not.toHaveProperty("travelerIds");
+    });
+
     it.each(["TRAIN", "BUS", "FERRY", "TRANSFER"] as const)(
       "gives a %s one leg from its start to its end",
       (type) => {
@@ -515,6 +581,7 @@ describe("toTripContext", () => {
       bookingRow({
         id: "outbound",
         type: "FLIGHT",
+        title: "AY1234/AY73 Paris to Tokyo via Helsinki",
         startAt: utc("2026-12-05T08:15"),
         startIanaZone: "Europe/Paris",
         endAt: utc("2026-12-05T22:15"),
@@ -581,7 +648,7 @@ describe("toTripContext", () => {
       }),
     ];
 
-    it("finds exactly the seeded accommodation gap and nothing else", () => {
+    it("finds exactly the two seeded problems: the 35-minute Helsinki connection and the 9 December gap", () => {
       const context = toTripContext(
         snapshot({
           participants: [participantRow()],
@@ -591,6 +658,23 @@ describe("toTripContext", () => {
       );
 
       expect(evaluateTrip(context)).toEqual([
+        {
+          ruleId: "B.CONNECTION_TOO_SHORT",
+          severity: "blocking",
+          message:
+            'Connection of 35 minutes between legs 1 and 2 of "AY1234/AY73 Paris to Tokyo via Helsinki": arrives 2026-12-05 13:40 (Europe/Helsinki), departs 2026-12-05 14:15 (Europe/Helsinki). Under 45 minutes is treated as infeasible and under 60 as risky.',
+          // the seed's flight JSON records no traveler id, and the test has no
+          // booking-traveler rows: nobody is invented
+          affectedTravelers: [],
+          relatedBookingIds: ["outbound"],
+          suggestion:
+            "Allow at least 60 minutes between the two legs, or rebook so the connection is longer.",
+          anchor: {
+            kind: "instant",
+            at: "2026-12-05T11:40:00.000Z",
+            ianaZone: "Europe/Helsinki",
+          },
+        },
         expect.objectContaining({
           ruleId: "A.NIGHT_WITHOUT_LODGING",
           severity: "warning",
@@ -619,7 +703,11 @@ describe("toTripContext", () => {
 
       expect(
         evaluateTrip(context).map((violation) => violation.ruleId),
-      ).toEqual(["A.MISSING_RETURN", "A.NIGHT_WITHOUT_LODGING"]);
+      ).toEqual([
+        "B.CONNECTION_TOO_SHORT",
+        "A.NIGHT_WITHOUT_LODGING",
+        "A.MISSING_RETURN",
+      ]);
     });
   });
 });
