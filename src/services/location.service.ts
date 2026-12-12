@@ -1,8 +1,4 @@
 import { Inject, Injectable } from "@nestjs/common";
-import {
-  AIRPORTS_BY_IATA,
-  isKnownIataCode,
-} from "../constants/location.constants";
 import { LOCATION_REPOSITORY } from "../constants/repository-tokens.constants";
 import { UnresolvedTimezoneError } from "../domain/errors";
 import { assertIanaZone } from "../domain/time";
@@ -67,9 +63,9 @@ export class LocationService {
   /**
    * Resolves a location from coordinates or an IATA airport code.
    *
-   * Database places are preferred because they provide a canonical Place id.
-   * IATA resolution temporarily falls back to AIRPORTS_BY_IATA when the
-   * airport has not yet been imported into the places table.
+   * PostgreSQL is the only source: a location resolves only from a canonical
+   * Place row, which also provides its Place id. There is no static fallback
+   * and never a UTC default, so a repository miss fails explicitly.
    *
    * @param transaction Current authenticated RLS transaction.
    * @param locator Coordinates or IATA code identifying the location.
@@ -97,29 +93,17 @@ export class LocationService {
       return toResolvedLocation(place);
     }
 
-    const databasePlace = await this.locationRepository.findByIataCode(
+    const place = await this.locationRepository.findByIataCode(
       transaction,
       locator.iataCode,
     );
 
-    if (databasePlace !== null) {
-      return toResolvedLocation(databasePlace);
-    }
-
-    if (!isKnownIataCode(locator.iataCode)) {
+    if (place === null) {
       throw new UnresolvedTimezoneError(
         `No authoritative IANA zone exists for IATA code ${locator.iataCode}`,
       );
     }
 
-    const airport = AIRPORTS_BY_IATA[locator.iataCode];
-
-    assertIanaZone(airport.ianaZone);
-
-    return {
-      ...airport,
-      iataCode: locator.iataCode,
-      placeId: null,
-    };
+    return toResolvedLocation(place);
   }
 }
