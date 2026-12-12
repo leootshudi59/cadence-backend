@@ -28,6 +28,15 @@ export interface IBookingTravelerRepository {
     bookingId: string,
   ): Promise<BookingTraveler[]>;
 
+  /**
+   * Returns the traveler assignments of every booking of one trip in a
+   * single query, so callers never loop over bookings.
+   */
+  findAllForTrip(
+    transaction: RlsTransactionClient,
+    tripId: string,
+  ): Promise<BookingTraveler[]>;
+
   findById(
     transaction: RlsTransactionClient,
     bookingId: string,

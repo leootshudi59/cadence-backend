@@ -12,6 +12,8 @@ import type { ParticipantResponse } from "../dtos/participant";
 import type { ProfileResponse } from "../dtos/profile";
 import type { TravelerResponse } from "../dtos/traveler";
 import type { TripResponse } from "../dtos/trip";
+import type { ViolationResponse } from "../dtos/violation";
+import type { Violation } from "../domain/engine/types";
 import type {
   Booking,
   Profile,
@@ -229,5 +231,25 @@ export function bookingTravelerResponse(
     travelerId: record.travelerId,
     seat: record.seat,
     ticketNumber: record.ticketNumber,
+  };
+}
+
+/**
+ * Maps a domain violation to its HTTP shape, copying each field explicitly so
+ * nothing the engine adds later leaks into the response by accident.
+ */
+export function violationResponse(violation: Violation): ViolationResponse {
+  return {
+    ruleId: violation.ruleId,
+    severity: violation.severity,
+    message: violation.message,
+    affectedTravelers: [...violation.affectedTravelers],
+    relatedBookingIds: [...violation.relatedBookingIds],
+    ...(violation.suggestion === undefined
+      ? {}
+      : { suggestion: violation.suggestion }),
+    ...(violation.anchor === undefined
+      ? {}
+      : { anchor: { ...violation.anchor } }),
   };
 }
