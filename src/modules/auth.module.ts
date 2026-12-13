@@ -15,6 +15,7 @@ import {
 import { AuthController } from "../controllers/auth.controller";
 import { SupabaseAuthGuard } from "../guards/supabase-auth.guard";
 import { AuthService } from "../services/auth.service";
+import { SignupModule } from "../signup/signup.module";
 import { DatabaseModule } from "./database.module";
 
 /**
@@ -31,6 +32,8 @@ class NoStoreMiddleware implements NestMiddleware {
 @Module({
   imports: [
     DatabaseModule,
+    // Brings in SignupService only: the service-role client stays private to it.
+    SignupModule,
     // The module-wide default; each auth route sets its own limit. The guard is
     // attached to AuthController only, so nothing else is rate-limited.
     ThrottlerModule.forRoot({

@@ -20,6 +20,7 @@ import {
   AuthRateLimitedError,
   AuthServiceUnavailableError,
 } from "../domain/errors";
+import { SIGNUP_CANARY } from "../signup/testing/fake-supabase-admin";
 import { AuthService } from "./auth.service";
 
 const caller: RequestAuth = {
@@ -341,6 +342,131 @@ describe("AuthService", () => {
       await expect(
         service.logout(caller, { refreshToken: CANARY.refreshToken }),
       ).rejects.toBeInstanceOf(AuthServiceUnavailableError);
+    });
+  });
+
+  describe("verify", () => {
+    const verification = { email: CANARY.email, code: SIGNUP_CANARY.code };
+
+    it("confirms the sign-up with the emailed code and returns the session", async () => {
+      const { service, upstream } = setup();
+      upstream.verifyOtp.mockResolvedValue(signedIn());
+
+      await expect(service.verify(verification)).resolves.toEqual({
+        accessToken: CANARY.accessToken,
+        refreshToken: CANARY.rotatedRefreshToken,
+        expiresAt: "2027-01-15T08:00:00.000Z",
+        user: { id: USER_ID, email: CANARY.email },
+      });
+      // Always a sign-up code: never a magic-link or recovery one.
+      expect(upstream.verifyOtp).toHaveBeenCalledExactlyOnceWith({
+        email: CANARY.email,
+        token: SIGNUP_CANARY.code,
+        type: "signup",
+      });
+    });
+
+    it.each([
+      [
+        "403 otp_expired (wrong, expired, used or unknown)",
+        new AuthApiError("Token has expired or is invalid", 403, "otp_expired"),
+      ],
+      ...refusals,
+    ])("answers %s with an authentication failure", async (_label, error) => {
+      const { service, upstream } = setup();
+      upstream.verifyOtp.mockResolvedValue(failure(error));
+
+      await expect(service.verify(verification)).rejects.toBeInstanceOf(
+        AuthenticationFailedError,
+      );
+    });
+
+    it("gives a wrong code and an unknown address the very same error", async () => {
+      const { service, upstream } = setup();
+      const errors = new Set<string>();
+
+      for (const code of ["otp_expired", "user_not_found"]) {
+        upstream.verifyOtp.mockResolvedValue(
+          failure(new AuthApiError("x", 403, code)),
+        );
+        const error = await service
+          .verify(verification)
+          .catch((e: unknown) => e);
+        errors.add(`${(error as Error).name}:${(error as Error).message}`);
+      }
+
+      expect(errors.size).toBe(1);
+    });
+
+    it.each(outages)("answers %s as unavailable", async (_label, error) => {
+      const { service, upstream } = setup();
+      upstream.verifyOtp.mockResolvedValue(failure(error));
+
+      await expect(service.verify(verification)).rejects.toBeInstanceOf(
+        AuthServiceUnavailableError,
+      );
+    });
+
+    it("reports Supabase's own rate limit as rate limited", async () => {
+      const { service, upstream } = setup();
+      upstream.verifyOtp.mockResolvedValue(
+        failure(new AuthApiError("slow", 429, "over_request_rate_limit")),
+      );
+
+      await expect(service.verify(verification)).rejects.toBeInstanceOf(
+        AuthRateLimitedError,
+      );
+    });
+
+    it("treats a success with no session as unavailable, not as a login", async () => {
+      const { service, upstream } = setup();
+      upstream.verifyOtp.mockResolvedValue({
+        data: { user: null, session: null },
+        error: null,
+      });
+
+      await expect(service.verify(verification)).rejects.toBeInstanceOf(
+        AuthServiceUnavailableError,
+      );
+    });
+
+    it("never uses the admin API and builds a fresh client", async () => {
+      const { service, upstream } = setup();
+      upstream.verifyOtp.mockResolvedValue(signedIn());
+
+      await service.verify(verification);
+      await service.verify(verification);
+
+      expect(upstream.factory.create).toHaveBeenCalledTimes(2);
+      expect(new Set(upstream.clients).size).toBe(2);
+    });
+
+    it("never logs the email, the code or a token, even when the upstream error echoes them", async () => {
+      const { service, upstream } = setup();
+      const echo = Object.values(SIGNUP_CANARY).join(" ");
+
+      upstream.verifyOtp.mockResolvedValue(
+        failure(new AuthApiError(echo, 500, "unexpected_failure")),
+      );
+      await service.verify(verification).catch(() => undefined);
+      upstream.verifyOtp.mockRejectedValue(new Error(echo));
+      await service.verify(verification).catch(() => undefined);
+
+      expect(logged).toEqual([
+        "Supabase Auth verify failed (AuthApiError, status=500, code=unexpected_failure)",
+        "Supabase Auth verify failed (Error, status=none, code=none)",
+      ]);
+    });
+
+    it("does not log at all when the code is simply wrong", async () => {
+      const { service, upstream } = setup();
+      upstream.verifyOtp.mockResolvedValue(
+        failure(new AuthApiError("expired", 403, "otp_expired")),
+      );
+
+      await service.verify(verification).catch(() => undefined);
+
+      expect(logged).toEqual([]);
     });
   });
 

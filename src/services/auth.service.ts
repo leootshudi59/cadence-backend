@@ -1,12 +1,12 @@
 import { Injectable, Logger } from "@nestjs/common";
 import {
   isAuthApiError,
-  isAuthError,
   isAuthSessionMissingError,
   type Session,
 } from "@supabase/supabase-js";
 import type { RequestAuth } from "../auth/types";
 import { SupabaseAuthClientFactory } from "../auth/supabase-auth-client.factory";
+import { describeUpstreamFailure } from "../auth/upstream-failure";
 import {
   AuthenticationFailedError,
   AuthRateLimitedError,
@@ -18,13 +18,14 @@ import type {
   LoginBody,
   LogoutBody,
   RefreshBody,
+  VerifyBody,
 } from "../dtos/auth";
 
-type AuthOperation = "login" | "refresh" | "logout";
+type AuthOperation = "login" | "refresh" | "logout" | "verify";
 
 /**
- * Proxies login, refresh and logout to Supabase Auth, so the web app never
- * talks to Supabase itself.
+ * Proxies login, refresh, logout and sign-up code verification to Supabase
+ * Auth, so the web app never talks to Supabase itself.
  *
  * Each call builds its own short-lived Supabase client from the public anon key
  * (see {@link SupabaseAuthClientFactory}); nothing is shared between users.
@@ -58,6 +59,34 @@ export class AuthService {
     if (error !== null) throw this.translate("login", error);
 
     return this.toSession("login", data.session);
+  }
+
+  /**
+   * Confirms a new account with the code the API emailed and returns its first
+   * session. Supabase marks the email as confirmed and consumes the code, so a
+   * code works once.
+   *
+   * A wrong code, an expired one, a code for an address with no pending
+   * sign-up and a code that was already used all look the same.
+   *
+   * @throws AuthenticationFailedError For any code problem, whichever it is.
+   * @throws AuthRateLimitedError When Supabase itself is rate-limiting.
+   * @throws AuthServiceUnavailableError When Supabase cannot be reached or
+   *   answers unusably.
+   */
+  async verify(input: VerifyBody): Promise<AuthSessionResponse> {
+    const client = this.clientFactory.create();
+    const { data, error } = await this.call("verify", () =>
+      client.auth.verifyOtp({
+        email: input.email,
+        token: input.code,
+        type: "signup",
+      }),
+    );
+
+    if (error !== null) throw this.translate("verify", error);
+
+    return this.toSession("verify", data.session);
   }
 
   /**
@@ -181,18 +210,8 @@ export class AuthService {
    * echo the email or a token.
    */
   private logUnavailable(operation: AuthOperation, error: unknown): void {
-    const name = error instanceof Error ? error.name : "UnknownError";
-    const status =
-      isAuthError(error) && typeof error.status === "number"
-        ? String(error.status)
-        : "none";
-    const code =
-      isAuthError(error) && typeof error.code === "string"
-        ? error.code
-        : "none";
-
     this.logger.error(
-      `Supabase Auth ${operation} failed (${name}, status=${status}, code=${code})`,
+      `Supabase Auth ${operation} failed ${describeUpstreamFailure(error)}`,
     );
   }
 }

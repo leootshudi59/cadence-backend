@@ -55,10 +55,35 @@ class GuardTestController {
     return { ok: true };
   }
 
-  // Marked public, but NOT on the allow-list.
   @Post("auth/signup")
   @Public()
   signup(): { ok: true } {
+    return { ok: true };
+  }
+
+  @Post("auth/signup/resend")
+  @Public()
+  resendSignup(): { ok: true } {
+    return { ok: true };
+  }
+
+  @Post("auth/verify")
+  @Public()
+  verify(): { ok: true } {
+    return { ok: true };
+  }
+
+  // On the allow-list's path, but with a method that is not.
+  @Get("auth/signup")
+  @Public()
+  signupPage(): { ok: true } {
+    return { ok: true };
+  }
+
+  // Marked public, but NOT on the allow-list.
+  @Post("auth/password-reset")
+  @Public()
+  passwordReset(): { ok: true } {
     return { ok: true };
   }
 
@@ -152,14 +177,25 @@ describe("SupabaseAuthGuard", () => {
     });
   });
 
-  it("opens POST /auth/login and POST /auth/refresh without a token", async () => {
+  it("opens exactly the listed auth routes without a token", async () => {
     await request(httpServer(app)).post("/auth/login").expect(201);
     await request(httpServer(app)).post("/auth/refresh").expect(201);
+    await request(httpServer(app)).post("/auth/signup").expect(201);
+    await request(httpServer(app)).post("/auth/signup/resend").expect(201);
+    await request(httpServer(app)).post("/auth/verify").expect(201);
   });
 
   it("needs BOTH the public marker and an exact allow-listed method and path", async () => {
     // marked public, not listed
-    await request(httpServer(app)).post("/auth/signup").expect(401, {
+    await request(httpServer(app)).post("/auth/password-reset").expect(401, {
+      error: "Unauthorized",
+    });
+    // sign-up is listed for POST only
+    await request(httpServer(app)).get("/auth/signup").expect(401, {
+      error: "Unauthorized",
+    });
+    // and so is its resend path, exactly: no trailing slash
+    await request(httpServer(app)).post("/auth/signup/resend/").expect(401, {
       error: "Unauthorized",
     });
     // marked public, listed path but a different method

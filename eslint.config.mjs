@@ -3,6 +3,32 @@ import js from "@eslint/js";
 import tseslint from "typescript-eslint";
 import eslintConfigPrettier from "eslint-config-prettier";
 
+// The Supabase service-role key bypasses Row Level Security and can manage every
+// account. Exactly one provider reads it (SupabaseAdminClient, src/signup) and
+// only SignupService may inject that provider. These two rules keep every other
+// file from importing the client or its config, or even naming the key.
+const SERVICE_ROLE_IMPORT_PATTERN = {
+  group: ["**/supabase-admin-client", "**/supabase-admin.config"],
+  message:
+    "The Supabase service-role key and its admin client belong to src/signup only: only SignupService may use them.",
+};
+const SERVICE_ROLE_KEY_SYNTAX = [
+  "Literal[value=/SUPABASE_SERVICE_ROLE_KEY/]",
+  "TemplateElement[value.raw=/SUPABASE_SERVICE_ROLE_KEY/]",
+  "Identifier[name='SUPABASE_SERVICE_ROLE_KEY']",
+].map((selector) => ({
+  selector,
+  message:
+    "SUPABASE_SERVICE_ROLE_KEY may be named only in src/signup and the environment schema.",
+}));
+// Tests may build their own fixtures and read the environment; nothing else
+// outside src/signup may touch the key.
+const SERVICE_ROLE_EXEMPT_FILES = [
+  "src/signup/**",
+  "src/**/*.test.ts",
+  "src/__tests__/**",
+];
+
 export default tseslint.config(
   {
     ignores: [
@@ -52,6 +78,24 @@ export default tseslint.config(
     },
   },
   {
+    files: ["src/**/*.ts"],
+    ignores: SERVICE_ROLE_EXEMPT_FILES,
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        { patterns: [SERVICE_ROLE_IMPORT_PATTERN] },
+      ],
+    },
+  },
+  {
+    // The Zod environment schema must list the key to require it at startup.
+    files: ["src/**/*.ts"],
+    ignores: [...SERVICE_ROLE_EXEMPT_FILES, "src/config/environment.schema.ts"],
+    rules: {
+      "no-restricted-syntax": ["error", ...SERVICE_ROLE_KEY_SYNTAX],
+    },
+  },
+  {
     // src/domain is PURE business logic: no I/O, no Prisma, no Nest/Express, no
     // Node builtins, and it must never reach sideways into src/repositories
     // (repositories depend on domain, never the other way around).
@@ -61,6 +105,9 @@ export default tseslint.config(
         "error",
         {
           patterns: [
+            // This block replaces the rule for src/domain, so the
+            // service-role restriction is repeated here.
+            SERVICE_ROLE_IMPORT_PATTERN,
             {
               group: [
                 "@prisma/client",
@@ -75,6 +122,11 @@ export default tseslint.config(
               group: ["@supabase/*"],
               message:
                 "src/domain must not depend on the Supabase SDK — calling Supabase belongs in src/auth and src/services.",
+            },
+            {
+              group: ["**/email/**", "**/signup/**"],
+              message:
+                "src/domain must not depend on the email or sign-up infrastructure — those belong in src/email and src/signup.",
             },
             {
               group: ["@nestjs/*", "express", "express/*"],

@@ -28,11 +28,15 @@ export function ApiProtectedOperation(
  */
 export function ApiPublicOperation(
   metadata: ProtectedOperationMetadata,
+  options: { readonly documentUnauthorized?: boolean } = {},
 ): MethodDecorator {
   return applyDecorators(
     ApiOperation(metadata),
     ApiResponse({ status: 400, type: ErrorResponseDto }),
-    ApiResponse({ status: 401, type: ErrorResponseDto }),
+    // Sign-up and resend never answer 401, so they leave it out.
+    ...(options.documentUnauthorized === false
+      ? []
+      : [ApiResponse({ status: 401, type: ErrorResponseDto })]),
     ApiResponse({ status: 429, type: ErrorResponseDto }),
     ApiResponse({ status: 503, type: ErrorResponseDto }),
   );
