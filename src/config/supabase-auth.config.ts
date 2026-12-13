@@ -4,7 +4,10 @@ import { buildAuthConfiguration } from "./auth.config";
 export interface SupabaseAuthClientConfiguration {
   /** `https://<project-ref>.supabase.co`, derived from the project's issuer. */
   readonly url: string;
-  /** The public anon key. Never the service-role key, which this API never holds. */
+  /**
+   * The public anon key. Never the service-role key: that one is read by a
+   * single provider in src/signup, never by the auth proxy.
+   */
   readonly anonKey: string;
 }
 

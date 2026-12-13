@@ -26,6 +26,9 @@ const expectedPaths = [
   "/auth/login",
   "/auth/logout",
   "/auth/refresh",
+  "/auth/signup",
+  "/auth/signup/resend",
+  "/auth/verify",
   "/bookings/{bookingId}/travelers",
   "/bookings/{bookingId}/travelers/{bookingTravelerId}",
   "/health",
@@ -43,12 +46,22 @@ const expectedPaths = [
 ] as const;
 
 /** Reachable without a bearer token: they carry no `security` requirement. */
-const publicPaths = ["/health", "/auth/login", "/auth/refresh"];
+const publicPaths = [
+  "/health",
+  "/auth/login",
+  "/auth/refresh",
+  "/auth/signup",
+  "/auth/signup/resend",
+  "/auth/verify",
+];
 
 const expectedOperations = [
   ["get", "/health", 200],
   ["post", "/auth/login", 200],
   ["post", "/auth/refresh", 200],
+  ["post", "/auth/signup", 202],
+  ["post", "/auth/signup/resend", 202],
+  ["post", "/auth/verify", 200],
   ["post", "/auth/logout", 204],
   ["get", "/openapi.json", 200],
   ["get", "/profile", 200],
@@ -201,6 +214,63 @@ describe("Nest Express and OpenAPI contract", () => {
         ).length,
       0,
     );
-    expect(operationCount).toBe(33);
+    expect(operationCount).toBe(36);
+  });
+
+  it("documents the sign-up routes: their bodies, their 202 answers, and 401 only where it can happen", async () => {
+    const response = await request(httpServer(app))
+      .get("/openapi.json")
+      .set("Authorization", "Bearer valid")
+      .expect(200);
+    const document = openApiContractSchema.parse(response.body);
+    const operation = (path: string) =>
+      openApiOperationSchema.parse(document.paths[path]?.["post"]);
+    const responseCodes = (path: string) =>
+      Object.keys(operation(path).responses).sort();
+
+    expect(responseCodes("/auth/signup")).toEqual(["202", "400", "429", "503"]);
+    expect(responseCodes("/auth/signup/resend")).toEqual([
+      "202",
+      "400",
+      "429",
+      "503",
+    ]);
+    // A wrong code is a 401, like a wrong password.
+    expect(responseCodes("/auth/verify")).toEqual([
+      "200",
+      "400",
+      "401",
+      "429",
+      "503",
+    ]);
+
+    const schemas = z
+      .object({
+        components: z.object({
+          schemas: z.record(z.string(), z.record(z.string(), z.unknown())),
+        }),
+      })
+      .parse(response.body).components.schemas;
+
+    for (const [name, required] of [
+      ["SignupDto", ["email", "password"]],
+      ["ResendDto", ["email"]],
+      ["VerifyDto", ["email", "code"]],
+    ] as const) {
+      expect(schemas[name]?.["required"], name).toEqual(required);
+      expect(schemas[name]?.["additionalProperties"], name).toBe(false);
+    }
+    expect(JSON.stringify(schemas["SignupDto"])).toContain('"minLength":8');
+    // Both 202 answers are the same fixed shape, with no code in it.
+    for (const path of ["/auth/signup", "/auth/signup/resend"]) {
+      expect(JSON.stringify(operation(path).responses["202"]), path).toContain(
+        "#/components/schemas/SignupAcceptedResponseDto_Output",
+      );
+    }
+    const accepted = JSON.stringify(
+      schemas["SignupAcceptedResponseDto_Output"],
+    );
+    expect(accepted).toContain("verification_sent");
+    expect(accepted).not.toMatch(/code|password|token/i);
   });
 });

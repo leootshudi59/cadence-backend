@@ -15,6 +15,7 @@ import {
   ConflictError,
   InvalidInputError,
   NotFoundError,
+  SignupRejectedError,
 } from "../domain/errors";
 
 function httpExceptionMessage(exception: HttpException): string {
@@ -71,6 +72,15 @@ export class ApiExceptionFilter implements ExceptionFilter {
       return {
         status: HttpStatus.SERVICE_UNAVAILABLE,
         error: "Service unavailable",
+      };
+    }
+    if (exception instanceof SignupRejectedError) {
+      return {
+        status: HttpStatus.BAD_REQUEST,
+        error:
+          exception.reason === "weak_password"
+            ? "Password does not meet the requirements"
+            : "Email address is not accepted",
       };
     }
     if (exception instanceof ConflictError) {

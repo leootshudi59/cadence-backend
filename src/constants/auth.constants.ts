@@ -24,13 +24,41 @@ export const PUBLIC_ROUTES: readonly {
   { method: "GET", path: "/health" },
   { method: "POST", path: "/auth/login" },
   { method: "POST", path: "/auth/refresh" },
+  { method: "POST", path: "/auth/signup" },
+  { method: "POST", path: "/auth/signup/resend" },
+  { method: "POST", path: "/auth/verify" },
 ];
 
 /** How long one call to Supabase Auth may take before it counts as unreachable. */
 export const SUPABASE_AUTH_TIMEOUT_MS = 8 * 1000;
+
+/** How long one call to the email provider may take before it counts as unreachable. */
+export const EMAIL_PROVIDER_TIMEOUT_MS = 8 * 1000;
 
 /** Auth route limits per client IP, per window. */
 export const AUTH_THROTTLE_WINDOW_MS = 60 * 1000;
 export const AUTH_LOGIN_LIMIT_PER_WINDOW = 5;
 export const AUTH_REFRESH_LIMIT_PER_WINDOW = 30;
 export const AUTH_LOGOUT_LIMIT_PER_WINDOW = 30;
+
+/** Sign-up route limits per client IP, per window. */
+export const SIGNUP_THROTTLE_WINDOW_MS = 60 * 60 * 1000;
+export const SIGNUP_LIMIT_PER_WINDOW = 5;
+export const SIGNUP_RESEND_LIMIT_PER_WINDOW = 3;
+export const VERIFY_THROTTLE_WINDOW_MS = 15 * 60 * 1000;
+export const VERIFY_LIMIT_PER_WINDOW = 10;
+
+/**
+ * Password length accepted at sign-up. The upper bound is bcrypt's 72 BYTES
+ * (Supabase hashes with bcrypt and refuses anything longer). Supabase's own
+ * password policy must not be stricter than this, or a rejected password would
+ * show that an address is new (see SignupRejectedError).
+ */
+export const SIGNUP_PASSWORD_MIN_LENGTH = 8;
+export const SIGNUP_PASSWORD_MAX_BYTES = 72;
+
+/** The shapes an email one-time code may have: digits only, 6 to 10 of them. */
+export const EMAIL_CODE_PATTERN = /^\d{6,10}$/;
+
+/** How long a sign-up code is valid, as told to the user, when not configured. */
+export const DEFAULT_SIGNUP_CODE_TTL_MINUTES = 60;

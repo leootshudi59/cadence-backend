@@ -76,3 +76,16 @@ export class AuthRateLimitedError extends Error {
     this.name = "AuthRateLimitedError";
   }
 }
+
+/**
+ * The identity provider refused a sign-up for a reason that depends only on
+ * what the caller sent, never on whether the address already has an account.
+ * The reason is a fixed vocabulary: the provider's own message is never passed
+ * on, since it can echo the address or the password.
+ */
+export class SignupRejectedError extends Error {
+  constructor(readonly reason: "invalid_email" | "weak_password") {
+    super(`Sign-up rejected: ${reason}`);
+    this.name = "SignupRejectedError";
+  }
+}

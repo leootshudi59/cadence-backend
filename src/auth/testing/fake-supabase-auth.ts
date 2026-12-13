@@ -1,5 +1,5 @@
 import type { Session, SupabaseClient } from "@supabase/supabase-js";
-import { vi } from "vitest";
+import { vi, type Mock } from "vitest";
 
 /*
  * Test-only fake of the Supabase Auth client. Excluded from the production
@@ -36,6 +36,13 @@ export function sessionFixture(overrides: Partial<Session> = {}): Session {
   };
 }
 
+/** What the code under test passes to `auth.verifyOtp` for an email code. */
+export interface VerifyOtpParams {
+  readonly email: string;
+  readonly token: string;
+  readonly type: string;
+}
+
 export interface FakeUpstream {
   /** Every client the code created, in order: one per operation. */
   readonly clients: object[];
@@ -43,10 +50,11 @@ export interface FakeUpstream {
   readonly refreshSession: ReturnType<typeof vi.fn>;
   readonly signInWithPassword: ReturnType<typeof vi.fn>;
   readonly signOut: ReturnType<typeof vi.fn>;
+  readonly verifyOtp: Mock<(params: VerifyOtpParams) => Promise<unknown>>;
 }
 
 /**
- * A factory whose clients all delegate to three shared mocks, so a test sets the
+ * A factory whose clients all delegate to four shared mocks, so a test sets the
  * upstream's behaviour once and still sees how many clients were created. Using
  * the admin API throws, so any attempt fails loudly.
  */
@@ -54,6 +62,7 @@ export function createFakeUpstream(): FakeUpstream {
   const signInWithPassword = vi.fn();
   const refreshSession = vi.fn();
   const signOut = vi.fn();
+  const verifyOtp = vi.fn<(params: VerifyOtpParams) => Promise<unknown>>();
   const clients: object[] = [];
 
   const factory = {
@@ -63,6 +72,7 @@ export function createFakeUpstream(): FakeUpstream {
           signInWithPassword,
           refreshSession,
           signOut,
+          verifyOtp,
           get admin(): never {
             throw new Error("The Supabase admin API must never be used");
           },
@@ -73,7 +83,14 @@ export function createFakeUpstream(): FakeUpstream {
     }),
   };
 
-  return { clients, factory, refreshSession, signInWithPassword, signOut };
+  return {
+    clients,
+    factory,
+    refreshSession,
+    signInWithPassword,
+    signOut,
+    verifyOtp,
+  };
 }
 
 export function signedIn(session: Session = sessionFixture()) {

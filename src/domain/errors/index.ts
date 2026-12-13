@@ -7,6 +7,7 @@ export {
   InvalidInputError,
   InvalidTripDateRangeError,
   NotFoundError,
+  SignupRejectedError,
   UnresolvedTimezoneError,
   UniqueConstraintViolationError,
 } from "./application.errors";
