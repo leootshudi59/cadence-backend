@@ -1,22 +1,56 @@
 import { Inject, Injectable } from "@nestjs/common";
 import type { RequestAuth } from "../auth/types";
-import { TRIP_REPOSITORY } from "../constants/repository-tokens.constants";
+import {
+  PARTICIPANT_REPOSITORY,
+  TRIP_REPOSITORY,
+} from "../constants/repository-tokens.constants";
 import {
   InvalidInputError,
   InvalidTripDateRangeError,
   NotFoundError,
+  TravelerRequiredError,
+  UnresolvedTimezoneError,
 } from "../domain/errors";
-import { dateOnlyToStoredDate, storedDateToDateOnly } from "../domain/time";
+import {
+  dateOnlyToStoredDate,
+  storedDateToDateOnly,
+  utcNowStoredDate,
+} from "../domain/time";
 import type { CreateTripBody, UpdateTripBody } from "../dtos/trip";
-import type { Trip } from "../generated/prisma/client";
+import type { IParticipantRepository } from "../repositories/interfaces/IParticipantRepository";
 import type {
   ITripRepository,
   TripPersistenceInput,
+  TripRecord,
   TripUpdatePersistenceInput,
 } from "../repositories/interfaces/ITripRepository";
 import { RlsUnitOfWork } from "../repositories/rls-unit-of-work";
 import type { RlsTransactionClient } from "../repositories/types";
-import { LocationService } from "./location.service";
+import { LocationService, type ResolvedLocation } from "./location.service";
+
+/** A trip with the display names its participants may show to this caller. */
+export interface TripDetails {
+  participantNames: ReadonlyMap<string, string>;
+  trip: TripRecord;
+}
+
+/**
+ * A trip stores the destination's city and country, which a coordinates
+ * destination only has when a known place lies close enough to lend them.
+ */
+function placedDestination(destination: ResolvedLocation): {
+  city: string;
+  country: string;
+} {
+  if (destination.city === null || destination.country === null) {
+    throw new UnresolvedTimezoneError(
+      "No known place lies near these coordinates, so the trip's city and country cannot be filled in",
+      "destination_no_nearby_place",
+    );
+  }
+
+  return { city: destination.city, country: destination.country };
+}
 
 /**
  * Validates that a trip date range is chronologically valid.
@@ -38,12 +72,16 @@ export class TripService {
   constructor(
     @Inject(TRIP_REPOSITORY)
     private readonly tripRepository: ITripRepository,
+    @Inject(PARTICIPANT_REPOSITORY)
+    private readonly participantRepository: IParticipantRepository,
     private readonly locationService: LocationService,
     private readonly rlsUnitOfWork: RlsUnitOfWork,
   ) {}
 
   /**
-   * Creates a trip for the currently authenticated account.
+   * Creates a trip for the currently authenticated account, together with the
+   * caller's own owner participant (their linked traveler, role owner,
+   * accepted), in ONE RLS transaction: either both exist or nothing does.
    *
    * The destination is resolved through LocationService before persistence
    * so the canonical city, country, IANA timezone and Place id can be stored.
@@ -53,22 +91,31 @@ export class TripService {
    *
    * @param auth Verified authentication context.
    * @param input Validated trip creation payload.
-   * @returns The created Prisma Trip.
+   * @returns The created trip with its participants.
+   * @throws TravelerRequiredError When the account has no linked traveler;
+   *   nothing is written.
    */
-  create(auth: RequestAuth, input: CreateTripBody): Promise<Trip> {
+  create(auth: RequestAuth, input: CreateTripBody): Promise<TripDetails> {
     validateTripDates(input.startDate, input.endDate);
+
+    const ownerTravelerId = auth.travelerProfileId;
+
+    if (ownerTravelerId === null) {
+      throw new TravelerRequiredError();
+    }
 
     return this.rlsUnitOfWork.execute(auth, async (transaction) => {
       const destination = await this.locationService.resolve(
         transaction,
         input.destination,
       );
+      const { city, country } = placedDestination(destination);
 
       const persistenceInput: TripPersistenceInput = {
         ownerId: auth.accountId,
         title: input.title,
-        destinationCity: destination.city,
-        destinationCountry: destination.country,
+        destinationCity: city,
+        destinationCountry: country,
         placeId: destination.placeId,
         ianaZone: destination.ianaZone,
         startDate: dateOnlyToStoredDate(input.startDate),
@@ -80,9 +127,26 @@ export class TripService {
         coverImageUrl: input.coverImageUrl ?? null,
       };
 
-      return this.tripRepository.create(
+      const created = await this.tripRepository.create(
         transaction,
         persistenceInput,
+      );
+
+      // Same transaction: if this fails the trip above is rolled back with it.
+      const now = utcNowStoredDate();
+      await this.participantRepository.create(transaction, {
+        tripId: created.id,
+        travelerId: ownerTravelerId,
+        role: "owner",
+        inviteStatus: "accepted",
+        canViewDocuments: false,
+        invitedAt: now,
+        respondedAt: now,
+      });
+
+      return this.detailsOf(
+        transaction,
+        await this.findByIdInTransaction(transaction, created.id),
       );
     });
   }
@@ -93,10 +157,12 @@ export class TripService {
    * @param auth Verified authentication context.
    * @returns Prisma Trip objects visible to the current user.
    */
-  findAll(auth: RequestAuth): Promise<Trip[]> {
-    return this.rlsUnitOfWork.execute(auth, (transaction) =>
-      this.tripRepository.findAll(transaction),
-    );
+  findAll(auth: RequestAuth): Promise<TripDetails[]> {
+    return this.rlsUnitOfWork.execute(auth, async (transaction) => {
+      const trips = await this.tripRepository.findAll(transaction);
+
+      return this.detailsOfMany(transaction, trips);
+    });
   }
 
   /**
@@ -107,9 +173,12 @@ export class TripService {
    * @returns The matching Prisma Trip.
    * @throws NotFoundError When the trip does not exist or is not visible.
    */
-  findById(auth: RequestAuth, tripId: string): Promise<Trip> {
-    return this.rlsUnitOfWork.execute(auth, (transaction) =>
-      this.findByIdInTransaction(transaction, tripId),
+  findById(auth: RequestAuth, tripId: string): Promise<TripDetails> {
+    return this.rlsUnitOfWork.execute(auth, async (transaction) =>
+      this.detailsOf(
+        transaction,
+        await this.findByIdInTransaction(transaction, tripId),
+      ),
     );
   }
 
@@ -132,18 +201,14 @@ export class TripService {
     auth: RequestAuth,
     tripId: string,
     input: UpdateTripBody,
-  ): Promise<Trip> {
+  ): Promise<TripDetails> {
     return this.rlsUnitOfWork.execute(auth, async (transaction) => {
-      const existing = await this.findByIdInTransaction(
-        transaction,
-        tripId,
-      );
+      const existing = await this.findByIdInTransaction(transaction, tripId);
 
       const startDate =
         input.startDate ?? storedDateToDateOnly(existing.startDate);
 
-      const endDate =
-        input.endDate ?? storedDateToDateOnly(existing.endDate);
+      const endDate = input.endDate ?? storedDateToDateOnly(existing.endDate);
 
       validateTripDates(startDate, endDate);
 
@@ -203,8 +268,10 @@ export class TripService {
           input.destination,
         );
 
-        persistenceInput.destinationCity = destination.city;
-        persistenceInput.destinationCountry = destination.country;
+        const { city, country } = placedDestination(destination);
+
+        persistenceInput.destinationCity = city;
+        persistenceInput.destinationCountry = country;
         persistenceInput.placeId = destination.placeId;
         persistenceInput.ianaZone = destination.ianaZone;
       }
@@ -219,7 +286,7 @@ export class TripService {
         throw new NotFoundError("Trip");
       }
 
-      return trip;
+      return this.detailsOf(transaction, trip);
     });
   }
 
@@ -232,10 +299,7 @@ export class TripService {
    */
   delete(auth: RequestAuth, tripId: string): Promise<void> {
     return this.rlsUnitOfWork.execute(auth, async (transaction) => {
-      const deleted = await this.tripRepository.delete(
-        transaction,
-        tripId,
-      );
+      const deleted = await this.tripRepository.delete(transaction, tripId);
 
       if (!deleted) {
         throw new NotFoundError("Trip");
@@ -257,16 +321,40 @@ export class TripService {
   private async findByIdInTransaction(
     transaction: RlsTransactionClient,
     tripId: string,
-  ): Promise<Trip> {
-    const trip = await this.tripRepository.findById(
-      transaction,
-      tripId,
-    );
+  ): Promise<TripRecord> {
+    const trip = await this.tripRepository.findById(transaction, tripId);
 
     if (trip === null) {
       throw new NotFoundError("Trip");
     }
 
     return trip;
+  }
+
+  private async detailsOf(
+    transaction: RlsTransactionClient,
+    trip: TripRecord,
+  ): Promise<TripDetails> {
+    const [details] = await this.detailsOfMany(transaction, [trip]);
+
+    return details as TripDetails;
+  }
+
+  /**
+   * Pairs each trip with the participant display names the caller may see.
+   * The names come from ONE read for all the trips, never one per trip, and
+   * the database decides who sees which name.
+   */
+  private async detailsOfMany(
+    transaction: RlsTransactionClient,
+    trips: TripRecord[],
+  ): Promise<TripDetails[]> {
+    const participantNames =
+      await this.tripRepository.findParticipantDisplayNames(
+        transaction,
+        trips.map((trip) => trip.id),
+      );
+
+    return trips.map((trip) => ({ participantNames, trip }));
   }
 }

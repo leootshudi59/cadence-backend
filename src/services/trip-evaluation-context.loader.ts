@@ -50,7 +50,7 @@ export class TripEvaluationContextLoader {
     tripId: string,
     now: Instant,
   ): Promise<TripContext> {
-    const trip = await this.tripRepository.findById(transaction, tripId);
+    const trip = await this.tripRepository.findRowById(transaction, tripId);
 
     if (trip === null) {
       throw new NotFoundError("Trip");

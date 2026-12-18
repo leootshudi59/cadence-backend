@@ -8,6 +8,8 @@ export {
   InvalidTripDateRangeError,
   NotFoundError,
   SignupRejectedError,
+  TravelerRequiredError,
   UnresolvedTimezoneError,
   UniqueConstraintViolationError,
 } from "./application.errors";
+export type { UnresolvedLocationCode } from "./application.errors";

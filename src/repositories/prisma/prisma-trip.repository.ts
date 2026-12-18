@@ -4,12 +4,10 @@ import type { Trip } from "../../generated/prisma/client";
 import type {
   ITripRepository,
   TripPersistenceInput,
+  TripRecord,
   TripUpdatePersistenceInput,
 } from "../interfaces/ITripRepository";
-import type {
-  RlsTransactionClient,
-  TripStatusValue,
-} from "../types";
+import type { RlsTransactionClient, TripStatusValue } from "../types";
 import { rethrowPersistenceError } from "./prisma-errors";
 
 /**
@@ -24,10 +22,16 @@ const PRISMA_TRIP_STATUS: Record<TripStatusValue, PrismaTripStatus> = {
   cancelled: PrismaTripStatus.CANCELLED,
 };
 
+/** The destination place's airport columns and the participants, in one include. */
+const TRIP_INCLUDE = {
+  participants: { orderBy: { invitedAt: "asc" } },
+  place: { select: { category: true, iataCode: true } },
+} as const;
+
 @Injectable()
 export class PrismaTripRepository implements ITripRepository {
   /**
-   * Creates a trip and returns the Prisma Trip model directly.
+   * Creates a trip and returns it with its (still empty) participants.
    *
    * The application-level trip status is converted to the corresponding
    * Prisma enum before persistence.
@@ -35,13 +39,14 @@ export class PrismaTripRepository implements ITripRepository {
   async create(
     transaction: RlsTransactionClient,
     input: TripPersistenceInput,
-  ): Promise<Trip> {
+  ): Promise<TripRecord> {
     try {
       return await transaction.trip.create({
         data: {
           ...input,
           status: PRISMA_TRIP_STATUS[input.status],
         },
+        include: TRIP_INCLUDE,
       });
     } catch (error) {
       rethrowPersistenceError(error);
@@ -52,8 +57,9 @@ export class PrismaTripRepository implements ITripRepository {
    * Returns every trip visible through the current RLS transaction,
    * ordered chronologically by start date.
    */
-  findAll(transaction: RlsTransactionClient): Promise<Trip[]> {
+  findAll(transaction: RlsTransactionClient): Promise<TripRecord[]> {
     return transaction.trip.findMany({
+      include: TRIP_INCLUDE,
       orderBy: {
         startDate: "asc",
       },
@@ -68,12 +74,43 @@ export class PrismaTripRepository implements ITripRepository {
   findById(
     transaction: RlsTransactionClient,
     tripId: string,
-  ): Promise<Trip | null> {
+  ): Promise<TripRecord | null> {
     return transaction.trip.findUnique({
       where: {
         id: tripId,
       },
+      include: TRIP_INCLUDE,
     });
+  }
+
+  async findParticipantDisplayNames(
+    transaction: RlsTransactionClient,
+    tripIds: readonly string[],
+  ): Promise<Map<string, string>> {
+    const names = new Map<string, string>();
+
+    if (tripIds.length === 0) return names;
+
+    // private.trip_participant_display_names (SECURITY DEFINER) is the only way
+    // to read another participant's name: it returns nothing else.
+    const rows = await transaction.$queryRaw<
+      { display_name: string; participant_id: string }[]
+    >`SELECT participant_id, display_name
+      FROM private.trip_participant_display_names(${[...tripIds]}::uuid[])`;
+
+    for (const row of rows) {
+      names.set(row.participant_id, row.display_name);
+    }
+
+    return names;
+  }
+
+  /** Finds the trip row alone (no participants, no place). */
+  findRowById(
+    transaction: RlsTransactionClient,
+    tripId: string,
+  ): Promise<Trip | null> {
+    return transaction.trip.findUnique({ where: { id: tripId } });
   }
 
   /**
@@ -88,7 +125,7 @@ export class PrismaTripRepository implements ITripRepository {
     transaction: RlsTransactionClient,
     tripId: string,
     input: TripUpdatePersistenceInput,
-  ): Promise<Trip | null> {
+  ): Promise<TripRecord | null> {
     const { status, ...rest } = input;
 
     try {
@@ -112,6 +149,7 @@ export class PrismaTripRepository implements ITripRepository {
         where: {
           id: tripId,
         },
+        include: TRIP_INCLUDE,
       });
     } catch (error) {
       rethrowPersistenceError(error);

@@ -16,6 +16,8 @@ export const utcDateTimeSchema = z.iso.datetime({ offset: true });
 
 export const errorResponseSchema = z.strictObject({
   error: z.string(),
+  /** A stable reason to branch on, present only on the errors that have one. */
+  code: z.string().optional(),
 });
 
 export const deleteResponseSchema = z.strictObject({

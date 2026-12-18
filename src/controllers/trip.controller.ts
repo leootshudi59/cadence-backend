@@ -45,7 +45,11 @@ export class TripController {
     @CurrentAuth() auth: RequestAuth,
     @Body() input: CreateTripDto,
   ): Promise<TripResponse> {
-    return tripResponse(await this.tripService.create(auth, input));
+    const { trip, participantNames } = await this.tripService.create(
+      auth,
+      input,
+    );
+    return tripResponse(trip, participantNames);
   }
 
   @Get()
@@ -55,8 +59,10 @@ export class TripController {
   })
   @ZodResponse({ type: ListTripsResponseDto, status: HttpStatus.OK })
   async findAll(@CurrentAuth() auth: RequestAuth): Promise<TripResponse[]> {
-    const records = await this.tripService.findAll(auth);
-    return records.map(tripResponse);
+    const details = await this.tripService.findAll(auth);
+    return details.map(({ trip, participantNames }) =>
+      tripResponse(trip, participantNames),
+    );
   }
 
   @Get(":tripId")
@@ -69,7 +75,11 @@ export class TripController {
     @CurrentAuth() auth: RequestAuth,
     @Param() params: GetTripParamsDto,
   ): Promise<TripResponse> {
-    return tripResponse(await this.tripService.findById(auth, params.tripId));
+    const { trip, participantNames } = await this.tripService.findById(
+      auth,
+      params.tripId,
+    );
+    return tripResponse(trip, participantNames);
   }
 
   @Patch(":tripId")
@@ -83,9 +93,12 @@ export class TripController {
     @Param() params: UpdateTripParamsDto,
     @Body() input: UpdateTripDto,
   ): Promise<TripResponse> {
-    return tripResponse(
-      await this.tripService.update(auth, params.tripId, input),
+    const { trip, participantNames } = await this.tripService.update(
+      auth,
+      params.tripId,
+      input,
     );
+    return tripResponse(trip, participantNames);
   }
 
   @Delete(":tripId")

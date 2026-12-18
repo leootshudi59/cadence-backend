@@ -14,10 +14,10 @@ import type { TravelerResponse } from "../dtos/traveler";
 import type { TripResponse } from "../dtos/trip";
 import type { ViolationResponse } from "../dtos/violation";
 import type { Violation } from "../domain/engine/types";
+import type { TripRecord } from "../repositories/interfaces/ITripRepository";
 import type {
   Booking,
   Profile,
-  Trip,
   TripParticipant,
 } from "../generated/prisma/client";
 import {
@@ -92,7 +92,10 @@ const TRIP_STATUS_RESPONSE: Record<PrismaTripStatus, TripResponse["status"]> = {
   PAST: "past",
   CANCELLED: "cancelled",
 };
-export function tripResponse(record: Trip): TripResponse {
+export function tripResponse(
+  record: TripRecord,
+  participantNames: ReadonlyMap<string, string> = new Map(),
+): TripResponse {
   return {
     id: record.id,
     ownerId: record.ownerId,
@@ -100,6 +103,8 @@ export function tripResponse(record: Trip): TripResponse {
     destinationCity: record.destinationCity,
     destinationCountry: record.destinationCountry,
     placeId: record.placeId,
+    destinationIataCode:
+      record.place?.category === "AIRPORT" ? record.place.iataCode : null,
     ianaZone: record.ianaZone,
     startDate: storedDateToDateOnly(record.startDate),
     endDate: storedDateToDateOnly(record.endDate),
@@ -108,6 +113,13 @@ export function tripResponse(record: Trip): TripResponse {
     budgetCurrency: record.budgetCurrency,
     baseCurrency: record.baseCurrency,
     coverImageUrl: record.coverImageUrl,
+    participants: record.participants.map((participant) => ({
+      id: participant.id,
+      travelerId: participant.travelerId,
+      role: PARTICIPANT_ROLE_RESPONSE[participant.role],
+      inviteStatus: INVITE_STATUS_RESPONSE[participant.inviteStatus],
+      displayName: participantNames.get(participant.id) ?? null,
+    })),
     createdAt: storedDateToUtcIso(record.createdAt),
     updatedAt: storedDateToUtcIso(record.updatedAt),
   };

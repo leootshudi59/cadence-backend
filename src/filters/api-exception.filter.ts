@@ -47,10 +47,17 @@ export class ApiExceptionFilter implements ExceptionFilter {
       this.logger.error(`Unhandled API failure (${errorName})`);
     }
 
-    response.status(mapped.status).json({ error: mapped.error });
+    response
+      .status(mapped.status)
+      .json(
+        mapped.code === undefined
+          ? { error: mapped.error }
+          : { error: mapped.error, code: mapped.code },
+      );
   }
 
   private map(exception: unknown): {
+    code?: string;
     status: number;
     error: string;
   } {
@@ -84,12 +91,17 @@ export class ApiExceptionFilter implements ExceptionFilter {
       };
     }
     if (exception instanceof ConflictError) {
-      return { status: HttpStatus.CONFLICT, error: exception.message };
+      return {
+        status: HttpStatus.CONFLICT,
+        error: exception.message,
+        ...(exception.code === undefined ? {} : { code: exception.code }),
+      };
     }
     if (exception instanceof InvalidInputError) {
       return {
         status: HttpStatus.UNPROCESSABLE_ENTITY,
         error: exception.message,
+        ...(exception.code === undefined ? {} : { code: exception.code }),
       };
     }
     if (exception instanceof ZodError) {

@@ -70,8 +70,11 @@ function setup(options: { visible?: boolean; bookingCount?: number } = {}) {
     create: vi.fn<ITripRepository["create"]>(),
     delete: vi.fn<ITripRepository["delete"]>(),
     findAll: vi.fn<ITripRepository["findAll"]>(),
-    findById: vi
-      .fn<ITripRepository["findById"]>()
+    findById: vi.fn<ITripRepository["findById"]>(),
+    findParticipantDisplayNames:
+      vi.fn<ITripRepository["findParticipantDisplayNames"]>(),
+    findRowById: vi
+      .fn<ITripRepository["findRowById"]>()
       .mockResolvedValue(visible ? trip : null),
     update: vi.fn<ITripRepository["update"]>(),
   };
@@ -80,6 +83,7 @@ function setup(options: { visible?: boolean; bookingCount?: number } = {}) {
     delete: vi.fn<IParticipantRepository["delete"]>(),
     findAll: vi.fn<IParticipantRepository["findAll"]>().mockResolvedValue([]),
     findById: vi.fn<IParticipantRepository["findById"]>(),
+    findByTraveler: vi.fn<IParticipantRepository["findByTraveler"]>(),
     update: vi.fn<IParticipantRepository["update"]>(),
   };
   const bookingRepository = {
@@ -146,7 +150,7 @@ describe("TripEvaluationContextLoader", () => {
     expect(context.bookings).toHaveLength(1);
     expect(context.now).toBe(now);
 
-    expect(tripRepository.findById).toHaveBeenCalledExactlyOnceWith(
+    expect(tripRepository.findRowById).toHaveBeenCalledExactlyOnceWith(
       transaction,
       "trip-1",
     );
@@ -179,7 +183,7 @@ describe("TripEvaluationContextLoader", () => {
 
       expect(context.bookings).toHaveLength(bookingCount);
       expect(allCalls()).toBe(4);
-      expect(tripRepository.findById).toHaveBeenCalledTimes(1);
+      expect(tripRepository.findRowById).toHaveBeenCalledTimes(1);
       expect(participantRepository.findAll).toHaveBeenCalledTimes(1);
       expect(bookingRepository.findAll).toHaveBeenCalledTimes(1);
       expect(bookingTravelerRepository.findAllForTrip).toHaveBeenCalledTimes(1);
@@ -201,7 +205,7 @@ describe("TripEvaluationContextLoader", () => {
       new NotFoundError("Trip"),
     );
 
-    expect(tripRepository.findById).toHaveBeenCalledTimes(1);
+    expect(tripRepository.findRowById).toHaveBeenCalledTimes(1);
     expect(allCalls()).toBe(1);
   });
 });

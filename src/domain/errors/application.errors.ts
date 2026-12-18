@@ -6,22 +6,51 @@ export class NotFoundError extends Error {
 }
 
 export class ConflictError extends Error {
-  constructor(message: string) {
+  /** A stable, machine-readable reason, when the error has one. */
+  readonly code: string | undefined;
+
+  constructor(message: string, code?: string) {
     super(message);
     this.name = "ConflictError";
+    this.code = code;
+  }
+}
+
+/**
+ * The signed-in account has no traveler of its own, so it cannot be a trip's
+ * owner participant. Nothing has been written when this is thrown.
+ */
+export class TravelerRequiredError extends ConflictError {
+  constructor() {
+    super(
+      "Your account has no traveler profile yet: create it before creating a trip",
+      "traveler_required",
+    );
+    this.name = "TravelerRequiredError";
   }
 }
 
 export class InvalidInputError extends Error {
-  constructor(message: string) {
+  /** A stable, machine-readable reason, when the error has one. */
+  readonly code: string | undefined;
+
+  constructor(message: string, code?: string) {
     super(message);
     this.name = "InvalidInputError";
+    this.code = code;
   }
 }
 
+/** Stable codes of an unplaceable destination or location (HTTP 422). */
+export type UnresolvedLocationCode =
+  | "coordinates_ambiguous_zone"
+  | "coordinates_no_zone"
+  | "destination_no_nearby_place"
+  | "iata_code_unknown";
+
 export class UnresolvedTimezoneError extends InvalidInputError {
-  constructor(message: string) {
-    super(message);
+  constructor(message: string, code?: UnresolvedLocationCode) {
+    super(message, code);
     this.name = "UnresolvedTimezoneError";
   }
 }

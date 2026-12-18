@@ -1,19 +1,40 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { LOCATION_REPOSITORY } from "../constants/repository-tokens.constants";
+import {
+  NEAREST_PLACE_RADIUS_KM,
+  TIMEZONE_RESOLVER,
+} from "../constants/timezone.constants";
 import { UnresolvedTimezoneError } from "../domain/errors";
 import { assertIanaZone } from "../domain/time";
 import type { LocationLocator } from "../dtos/location";
 import type { Place } from "../generated/prisma/client";
 import type { ILocationRepository } from "../repositories/interfaces/ILocationRepository";
 import type { RlsTransactionClient } from "../repositories/types";
+import {
+  AmbiguousTimezoneError,
+  InvalidCoordinatesError,
+  TimezoneResolutionError,
+  type TimezoneResolver,
+} from "../reference-data/geo/timezone/timezone-resolver";
 
+/**
+ * A resolved location. `city` and `country` are null only for a coordinates
+ * destination with no known place nearby: the zone is then the whole answer.
+ */
 export interface ResolvedLocation {
-  city: string;
-  country: string;
+  city: string | null;
+  country: string | null;
   ianaZone: string;
   iataCode: string | null;
   name: string;
   placeId: string | null;
+}
+
+/** An airport: always a canonical place, so always a city and a country. */
+export interface ResolvedAirportLocation extends ResolvedLocation {
+  city: string;
+  country: string;
+  placeId: string;
 }
 
 /**
@@ -28,7 +49,7 @@ export interface ResolvedLocation {
  * @throws UnresolvedTimezoneError When required geographic data is missing
  * or the stored IANA timezone is invalid.
  */
-function toResolvedLocation(place: Place): ResolvedLocation {
+function toResolvedLocation(place: Place): ResolvedAirportLocation {
   if (place.city === null || place.country === null) {
     throw new UnresolvedTimezoneError(
       "The resolved place is missing a city or country",
@@ -58,39 +79,49 @@ export class LocationService {
   constructor(
     @Inject(LOCATION_REPOSITORY)
     private readonly locationRepository: ILocationRepository,
+    @Inject(TIMEZONE_RESOLVER)
+    private readonly timezoneResolver: TimezoneResolver,
   ) {}
 
   /**
    * Resolves a location from coordinates or an IATA airport code.
    *
-   * PostgreSQL is the only source: a location resolves only from a canonical
-   * Place row, which also provides its Place id. There is no static fallback
-   * and never a UTC default, so a repository miss fails explicitly.
+   * An airport resolves only from a canonical Place row (PostgreSQL is the only
+   * source), which also provides its Place id.
+   *
+   * Coordinates resolve to their IANA zone at runtime, offline, for ANY valid
+   * point: exactly one zone is used; none (open water, which only has an
+   * offset zone), several or an unusable one is an error. A place is NEVER
+   * created from coordinates and there is never a UTC default or a guess.
+   * When a place stored with exactly those coordinates exists it is used as
+   * is; otherwise the trip keeps no place id and borrows a city and country
+   * from the nearest known place within {@link NEAREST_PLACE_RADIUS_KM}, or
+   * has none.
    *
    * @param transaction Current authenticated RLS transaction.
    * @param locator Coordinates or IATA code identifying the location.
    * @returns A validated resolved location.
    * @throws UnresolvedTimezoneError When no authoritative timezone can
-   * be resolved for the supplied locator.
+   * be resolved for the supplied locator (stable `code` on the error).
    */
+  resolve(
+    transaction: RlsTransactionClient,
+    locator: Extract<LocationLocator, { source: "iata" }>,
+  ): Promise<ResolvedAirportLocation>;
+  resolve(
+    transaction: RlsTransactionClient,
+    locator: LocationLocator,
+  ): Promise<ResolvedLocation>;
   async resolve(
     transaction: RlsTransactionClient,
     locator: LocationLocator,
   ): Promise<ResolvedLocation> {
     if (locator.source === "coordinates") {
-      const place = await this.locationRepository.findByCoordinates(
+      return this.resolveCoordinates(
         transaction,
         locator.latitude,
         locator.longitude,
       );
-
-      if (place === null) {
-        throw new UnresolvedTimezoneError(
-          "No authoritative IANA zone exists for these coordinates",
-        );
-      }
-
-      return toResolvedLocation(place);
     }
 
     const place = await this.locationRepository.findByIataCode(
@@ -101,9 +132,82 @@ export class LocationService {
     if (place === null) {
       throw new UnresolvedTimezoneError(
         `No authoritative IANA zone exists for IATA code ${locator.iataCode}`,
+        "iata_code_unknown",
       );
     }
 
     return toResolvedLocation(place);
+  }
+
+  private async resolveCoordinates(
+    transaction: RlsTransactionClient,
+    latitude: number,
+    longitude: number,
+  ): Promise<ResolvedLocation> {
+    const exact = await this.locationRepository.findByCoordinates(
+      transaction,
+      latitude,
+      longitude,
+    );
+
+    if (exact !== null) {
+      return toResolvedLocation(exact);
+    }
+
+    const ianaZone = this.zoneOf(latitude, longitude);
+    const nearest = await this.locationRepository.findNearestPlace(
+      transaction,
+      latitude,
+      longitude,
+      NEAREST_PLACE_RADIUS_KM,
+    );
+
+    return {
+      city: nearest?.city ?? null,
+      country: nearest?.country ?? null,
+      ianaZone,
+      iataCode: null,
+      name: `${String(latitude)}, ${String(longitude)}`,
+      placeId: null,
+    };
+  }
+
+  /** The one IANA zone of a point, or a stable error: never UTC, never a pick. */
+  private zoneOf(latitude: number, longitude: number): string {
+    let zone: string;
+
+    try {
+      zone = this.timezoneResolver.resolve(latitude, longitude);
+    } catch (error) {
+      if (error instanceof AmbiguousTimezoneError) {
+        throw new UnresolvedTimezoneError(
+          "Several IANA zones exist for these coordinates",
+          "coordinates_ambiguous_zone",
+        );
+      }
+
+      if (
+        error instanceof TimezoneResolutionError ||
+        error instanceof InvalidCoordinatesError
+      ) {
+        throw new UnresolvedTimezoneError(
+          "No authoritative IANA zone exists for these coordinates",
+          "coordinates_no_zone",
+        );
+      }
+
+      throw error;
+    }
+
+    // Open water only has the fixed-offset "Etc/GMT±N" zones: a mathematical
+    // offset, not the civil time of any place.
+    if (zone.startsWith("Etc/")) {
+      throw new UnresolvedTimezoneError(
+        "No authoritative IANA zone exists for these coordinates",
+        "coordinates_no_zone",
+      );
+    }
+
+    return zone;
   }
 }
