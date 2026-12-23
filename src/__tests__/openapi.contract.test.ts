@@ -273,4 +273,114 @@ describe("Nest Express and OpenAPI contract", () => {
     expect(accepted).toContain("verification_sent");
     expect(accepted).not.toMatch(/code|password|token/i);
   });
+
+  it("documents the trip contract: destination code, embedded participants and the optional error code", async () => {
+    const response = await request(httpServer(app))
+      .get("/openapi.json")
+      .set("Authorization", "Bearer valid")
+      .expect(200);
+    const schemas = z
+      .object({
+        components: z.object({
+          schemas: z.record(z.string(), z.record(z.string(), z.unknown())),
+        }),
+      })
+      .parse(response.body).components.schemas;
+    const properties = (name: string): Record<string, unknown> =>
+      z
+        .record(z.string(), z.unknown())
+        .parse(schemas[name]?.["properties"] ?? {});
+    const required = (name: string): unknown[] =>
+      z.array(z.unknown()).parse(schemas[name]?.["required"] ?? []);
+
+    // The same shape on create, list, get and update.
+    for (const name of [
+      "CreateTripResponseDto_Output",
+      "GetTripResponseDto_Output",
+      "UpdateTripResponseDto_Output",
+    ]) {
+      expect(Object.keys(properties(name)), name).toEqual(
+        expect.arrayContaining(["destinationIataCode", "participants"]),
+      );
+      expect(required(name), name).toEqual(
+        expect.arrayContaining(["destinationIataCode", "participants"]),
+      );
+    }
+
+    // Errors keep `error` and may add a stable `code` and the `field` at fault.
+    expect(Object.keys(properties("ErrorResponseDto")).sort()).toEqual([
+      "code",
+      "error",
+      "field",
+    ]);
+    expect(required("ErrorResponseDto")).toEqual(["error"]);
+
+    // Every code is in the document: as an enum value and in the description.
+    const codeSchema = z
+      .object({ enum: z.array(z.string()), description: z.string() })
+      .parse(properties("ErrorResponseDto")["code"]);
+    expect(codeSchema.enum.length).toBeGreaterThan(30);
+    for (const code of codeSchema.enum) {
+      expect(code).toMatch(/^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*$/);
+      expect(codeSchema.description, code).toContain(`\`${code}\``);
+    }
+    expect(codeSchema.enum).toEqual(
+      expect.arrayContaining([
+        "TRAVELERS_REQUIRED",
+        "TRAVELER_REQUIRED",
+        "DATE_RANGE_INVALID",
+        "VALIDATION_FAILED",
+        "COORDINATES_NO_ZONE",
+      ]),
+    );
+  });
+
+  it("documents the booking contract: travelers on create and update, coordinates in the answer", async () => {
+    const response = await request(httpServer(app))
+      .get("/openapi.json")
+      .set("Authorization", "Bearer valid")
+      .expect(200);
+    const schemas = z
+      .object({
+        components: z.object({
+          schemas: z.record(z.string(), z.record(z.string(), z.unknown())),
+        }),
+      })
+      .parse(response.body).components.schemas;
+    const keys = (name: string): string[] =>
+      Object.keys(
+        z
+          .record(z.string(), z.unknown())
+          .parse(schemas[name]?.["properties"] ?? {}),
+      );
+
+    expect(keys("CreateBookingDto")).toContain("travelers");
+    expect(keys("UpdateBookingDto")).toContain("travelers");
+    for (const name of [
+      "CreateBookingResponseDto_Output",
+      "GetBookingResponseDto_Output",
+      "UpdateBookingResponseDto_Output",
+    ]) {
+      expect(keys(name), name).toEqual(
+        expect.arrayContaining(["startCoordinates", "endCoordinates"]),
+      );
+    }
+    // The kept coordinates are server-written: no input `details` variant
+    // accepts a `coordinates` property.
+    const variants = z
+      .object({
+        properties: z.object({
+          details: z.object({
+            oneOf: z.array(
+              z.object({ properties: z.record(z.string(), z.unknown()) }),
+            ),
+          }),
+        }),
+      })
+      .parse(schemas["CreateBookingDto"]).properties.details.oneOf;
+    expect(variants).toHaveLength(6);
+    for (const variant of variants) {
+      expect(Object.keys(variant.properties)).not.toContain("coordinates");
+    }
+  });
 });

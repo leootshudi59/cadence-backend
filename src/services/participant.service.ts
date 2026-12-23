@@ -18,6 +18,18 @@ import type {
 } from "../repositories/interfaces/IParticipantRepository";
 import { RlsUnitOfWork } from "../repositories/rls-unit-of-work";
 
+/** Whether an existing participant is exactly what a create request asks for. */
+function isSameRequest(
+  existing: TripParticipant,
+  input: CreateParticipantBody,
+): boolean {
+  return (
+    existing.role.toLowerCase() === input.role &&
+    existing.inviteStatus.toLowerCase() === input.inviteStatus &&
+    existing.canViewDocuments === input.canViewDocuments
+  );
+}
+
 @Injectable()
 export class ParticipantService {
   constructor(
@@ -33,11 +45,18 @@ export class ParticipantService {
    * invitation status is already accepted or declined, respondedAt is also
    * initialized immediately.
    *
+   * Creating a participant that already exists EXACTLY as requested (same
+   * traveler, role, invitation status and document flag) returns the existing
+   * participant: `POST /trips` now adds the caller's owner participant itself,
+   * and a client that still adds it afterwards must not see an error nor lose
+   * its trip. Any other difference is still a conflict.
+   *
    * @param auth Verified authentication context.
    * @param tripId Trip identifier.
    * @param input Validated participant creation payload.
-   * @returns The created Prisma TripParticipant.
-   * @throws ConflictError When the traveler is already a participant.
+   * @returns The created (or identical existing) Prisma TripParticipant.
+   * @throws ConflictError When the traveler is already a participant with
+   *   different settings.
    */
   async create(
     auth: RequestAuth,
@@ -47,21 +66,36 @@ export class ParticipantService {
     const now = utcNowStoredDate();
 
     try {
-      return await this.rlsUnitOfWork.execute(auth, (transaction) =>
-        this.participantRepository.create(transaction, {
+      return await this.rlsUnitOfWork.execute(auth, async (transaction) => {
+        const existing = await this.participantRepository.findByTraveler(
+          transaction,
+          tripId,
+          input.travelerId,
+        );
+
+        if (existing !== null) {
+          if (isSameRequest(existing, input)) return existing;
+
+          throw new ConflictError(
+            "Traveler is already a trip participant",
+            "TRAVELER_ALREADY_PARTICIPANT",
+            "travelerId",
+          );
+        }
+
+        return this.participantRepository.create(transaction, {
           ...input,
           tripId,
           invitedAt: now,
-          respondedAt:
-            input.inviteStatus === "pending"
-              ? null
-              : now,
-        }),
-      );
+          respondedAt: input.inviteStatus === "pending" ? null : now,
+        });
+      });
     } catch (error) {
       if (error instanceof UniqueConstraintViolationError) {
         throw new ConflictError(
           "Traveler is already a trip participant",
+          "TRAVELER_ALREADY_PARTICIPANT",
+          "travelerId",
         );
       }
 
@@ -76,15 +110,9 @@ export class ParticipantService {
    * @param tripId Trip identifier.
    * @returns Prisma TripParticipant objects visible through RLS.
    */
-  findAll(
-    auth: RequestAuth,
-    tripId: string,
-  ): Promise<TripParticipant[]> {
+  findAll(auth: RequestAuth, tripId: string): Promise<TripParticipant[]> {
     return this.rlsUnitOfWork.execute(auth, (transaction) =>
-      this.participantRepository.findAll(
-        transaction,
-        tripId,
-      ),
+      this.participantRepository.findAll(transaction, tripId),
     );
   }
 
@@ -153,9 +181,7 @@ export class ParticipantService {
 
     if (input.inviteStatus !== undefined) {
       persistenceInput.respondedAt =
-        input.inviteStatus === "pending"
-          ? null
-          : utcNowStoredDate();
+        input.inviteStatus === "pending" ? null : utcNowStoredDate();
     }
 
     return this.rlsUnitOfWork.execute(auth, async (transaction) => {

@@ -1,41 +1,125 @@
-export class NotFoundError extends Error {
+import type { ErrorCode } from "./error-codes";
+
+/** What a client can branch on: a stable code and, when one input is at fault, its path. */
+interface CodedError {
+  readonly code: ErrorCode;
+  readonly field: string | undefined;
+}
+
+const NOT_FOUND_CODES: Readonly<Record<string, ErrorCode>> = {
+  Booking: "BOOKING_NOT_FOUND",
+  "Booking traveler": "BOOKING_TRAVELER_NOT_FOUND",
+  Profile: "PROFILE_NOT_FOUND",
+  Traveler: "TRAVELER_NOT_FOUND",
+  Trip: "TRIP_NOT_FOUND",
+  "Trip participant": "PARTICIPANT_NOT_FOUND",
+};
+
+export class NotFoundError extends Error implements CodedError {
+  readonly code: ErrorCode;
+  readonly field = undefined;
+
   constructor(readonly resource: string) {
     super(`${resource} not found`);
     this.name = "NotFoundError";
+    this.code = NOT_FOUND_CODES[resource] ?? "NOT_FOUND";
   }
 }
 
-export class ConflictError extends Error {
-  constructor(message: string) {
+/** HTTP 409: the request is fine but clashes with what already exists. */
+export class ConflictError extends Error implements CodedError {
+  field: string | undefined;
+
+  constructor(
+    message: string,
+    readonly code: ErrorCode,
+    field?: string,
+  ) {
     super(message);
     this.name = "ConflictError";
+    this.field = field;
   }
 }
 
-export class InvalidInputError extends Error {
-  constructor(message: string) {
+/**
+ * The signed-in account has no traveler of its own, so it cannot be a trip's
+ * owner participant. Nothing has been written when this is thrown.
+ */
+export class TravelerRequiredError extends ConflictError {
+  constructor() {
+    super(
+      "Your account has no traveler profile yet: create it before creating a trip",
+      "TRAVELER_REQUIRED",
+    );
+    this.name = "TravelerRequiredError";
+  }
+}
+
+/** HTTP 400: the request is malformed or incomplete in a way only the caller can fix. */
+export class InvalidRequestError extends Error implements CodedError {
+  field: string | undefined;
+
+  constructor(
+    message: string,
+    readonly code: ErrorCode,
+    field?: string,
+  ) {
+    super(message);
+    this.name = "InvalidRequestError";
+    this.field = field;
+  }
+}
+
+/** HTTP 403: authenticated, but not allowed to do this. */
+export class ForbiddenActionError extends Error implements CodedError {
+  readonly code: ErrorCode = "FORBIDDEN";
+  readonly field = undefined;
+
+  constructor(message = "You are not allowed to do this") {
+    super(message);
+    this.name = "ForbiddenActionError";
+  }
+}
+
+/** HTTP 422: well-formed, but the content cannot be accepted. */
+export class InvalidInputError extends Error implements CodedError {
+  field: string | undefined;
+
+  constructor(
+    message: string,
+    readonly code: ErrorCode,
+    field?: string,
+  ) {
     super(message);
     this.name = "InvalidInputError";
+    this.field = field;
+  }
+
+  /** Names the input at fault, unless the thrower already did. */
+  at(field: string): this {
+    this.field ??= field;
+
+    return this;
   }
 }
 
 export class UnresolvedTimezoneError extends InvalidInputError {
-  constructor(message: string) {
-    super(message);
+  constructor(message: string, code: ErrorCode, field?: string) {
+    super(message, code, field);
     this.name = "UnresolvedTimezoneError";
   }
 }
 
 export class InvalidTripDateRangeError extends InvalidInputError {
   constructor(message: string) {
-    super(message);
+    super(message, "DATE_RANGE_INVALID", "endDate");
     this.name = "InvalidTripDateRangeError";
   }
 }
 
 export class InvalidFlightScheduleError extends InvalidInputError {
-  constructor(message: string) {
-    super(message);
+  constructor(message: string, code: ErrorCode, field?: string) {
+    super(message, code, field);
     this.name = "InvalidFlightScheduleError";
   }
 }

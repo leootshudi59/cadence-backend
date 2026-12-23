@@ -262,7 +262,10 @@ describe.skipIf(!hasRlsRuntimeEnvironment())(
         request(httpServer(app)).get(`/trips/${tripId}`),
       ).expect(404);
 
-      expect(hidden.body).toEqual({ error: "Trip not found" });
+      expect(hidden.body).toEqual({
+        error: "Trip not found",
+        code: "TRIP_NOT_FOUND",
+      });
       expect(hidden.body).toEqual(unknown.body);
       expect(hidden.body).toEqual(sameTripOtherRoute.body);
       expect(JSON.stringify(hidden.body)).not.toContain(bookingId);

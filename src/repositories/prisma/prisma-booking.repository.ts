@@ -8,6 +8,7 @@ import {
 import type { Booking } from "../../generated/prisma/client";
 import type {
   BookingPersistenceInput,
+  BookingRecord,
   BookingUpdatePersistenceInput,
   IBookingRepository,
 } from "../interfaces/IBookingRepository";
@@ -19,10 +20,7 @@ import type {
 } from "../types";
 import { rethrowPersistenceError } from "./prisma-errors";
 
-const PRISMA_BOOKING_TYPE: Record<
-  BookingDetailType,
-  PrismaBookingType
-> = {
+const PRISMA_BOOKING_TYPE: Record<BookingDetailType, PrismaBookingType> = {
   flight: PrismaBookingType.FLIGHT,
   train: PrismaBookingType.TRAIN,
   lodging: PrismaBookingType.ACCOMMODATION,
@@ -31,10 +29,7 @@ const PRISMA_BOOKING_TYPE: Record<
   transport: PrismaBookingType.TRANSFER,
 };
 
-const PRISMA_BOOKING_STATUS: Record<
-  BookingStatusValue,
-  PrismaBookingStatus
-> = {
+const PRISMA_BOOKING_STATUS: Record<BookingStatusValue, PrismaBookingStatus> = {
   confirmed: PrismaBookingStatus.CONFIRMED,
   pending: PrismaBookingStatus.PENDING,
   cancelled: PrismaBookingStatus.CANCELLED,
@@ -57,14 +52,21 @@ function jsonValue(
   return value;
 }
 
+/** The coordinates of the booking's two places, in one include. */
+const BOOKING_INCLUDE = {
+  endPlace: { select: { lat: true, lng: true } },
+  startPlace: { select: { lat: true, lng: true } },
+} as const;
+
 @Injectable()
 export class PrismaBookingRepository implements IBookingRepository {
   async create(
     transaction: RlsTransactionClient,
     input: BookingPersistenceInput,
-  ): Promise<Booking> {
+  ): Promise<BookingRecord> {
     try {
       return await transaction.booking.create({
+        include: BOOKING_INCLUDE,
         data: {
           tripId: input.tripId,
           type: PRISMA_BOOKING_TYPE[input.type],
@@ -93,6 +95,17 @@ export class PrismaBookingRepository implements IBookingRepository {
   findAll(
     transaction: RlsTransactionClient,
     tripId: string,
+  ): Promise<BookingRecord[]> {
+    return transaction.booking.findMany({
+      where: { tripId },
+      include: BOOKING_INCLUDE,
+      orderBy: { startAt: "asc" },
+    });
+  }
+
+  findRowsForTrip(
+    transaction: RlsTransactionClient,
+    tripId: string,
   ): Promise<Booking[]> {
     return transaction.booking.findMany({
       where: { tripId },
@@ -104,12 +117,13 @@ export class PrismaBookingRepository implements IBookingRepository {
     transaction: RlsTransactionClient,
     tripId: string,
     bookingId: string,
-  ): Promise<Booking | null> {
+  ): Promise<BookingRecord | null> {
     return transaction.booking.findFirst({
       where: {
         id: bookingId,
         tripId,
       },
+      include: BOOKING_INCLUDE,
     });
   }
 
@@ -118,14 +132,8 @@ export class PrismaBookingRepository implements IBookingRepository {
     tripId: string,
     bookingId: string,
     input: BookingUpdatePersistenceInput,
-  ): Promise<Booking | null> {
-    const {
-      details,
-      status,
-      type,
-      verificationStatus,
-      ...rest
-    } = input;
+  ): Promise<BookingRecord | null> {
+    const { details, status, type, verificationStatus, ...rest } = input;
 
     try {
       const updated = await transaction.booking.updateMany({
@@ -172,6 +180,7 @@ export class PrismaBookingRepository implements IBookingRepository {
           id: bookingId,
           tripId,
         },
+        include: BOOKING_INCLUDE,
       });
     } catch (error) {
       rethrowPersistenceError(error);

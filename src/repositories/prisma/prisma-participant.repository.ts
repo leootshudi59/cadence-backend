@@ -25,10 +25,7 @@ const PRISMA_PARTICIPANT_ROLE: Record<
   viewer: PrismaParticipantRole.VIEWER,
 };
 
-const PRISMA_INVITE_STATUS: Record<
-  InviteStatusValue,
-  PrismaInviteStatus
-> = {
+const PRISMA_INVITE_STATUS: Record<InviteStatusValue, PrismaInviteStatus> = {
   pending: PrismaInviteStatus.PENDING,
   accepted: PrismaInviteStatus.ACCEPTED,
   declined: PrismaInviteStatus.DECLINED,
@@ -80,6 +77,16 @@ export class PrismaParticipantRepository implements IParticipantRepository {
     });
   }
 
+  findByTraveler(
+    transaction: RlsTransactionClient,
+    tripId: string,
+    travelerId: string,
+  ): Promise<TripParticipant | null> {
+    return transaction.tripParticipant.findUnique({
+      where: { tripId_travelerId: { tripId, travelerId } },
+    });
+  }
+
   async update(
     transaction: RlsTransactionClient,
     tripId: string,
@@ -102,8 +109,7 @@ export class PrismaParticipantRepository implements IParticipantRepository {
           ...(input.inviteStatus === undefined
             ? {}
             : {
-                inviteStatus:
-                  PRISMA_INVITE_STATUS[input.inviteStatus],
+                inviteStatus: PRISMA_INVITE_STATUS[input.inviteStatus],
               }),
 
           ...(input.canViewDocuments === undefined

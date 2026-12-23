@@ -23,18 +23,18 @@ export class ProfileService {
     @Inject(PROFILE_REPOSITORY)
     private readonly profileRepository: IProfileRepository,
     private readonly rlsUnitOfWork: RlsUnitOfWork,
-  ) { }
+  ) {}
 
   /**
-  * Returns the profile belonging to the currently authenticated account.
-  *
-  * The repository query is executed through RlsUnitOfWork so PostgreSQL
-  * receives the verified authentication claims and applies its RLS policies.
-  *
-  * @param auth Verified authentication context of the current request.
-  * @returns The current user's Prisma Profile.
-  * @throws NotFoundError When no profile exists for the authenticated account.
-  */
+   * Returns the profile belonging to the currently authenticated account.
+   *
+   * The repository query is executed through RlsUnitOfWork so PostgreSQL
+   * receives the verified authentication claims and applies its RLS policies.
+   *
+   * @param auth Verified authentication context of the current request.
+   * @returns The current user's Prisma Profile.
+   * @throws NotFoundError When no profile exists for the authenticated account.
+   */
   findCurrent(auth: RequestAuth): Promise<Profile> {
     return this.rlsUnitOfWork.execute(auth, async (transaction) => {
       const profile = await this.profileRepository.findById(
@@ -66,13 +66,18 @@ export class ProfileService {
     if (!email.success) {
       throw new InvalidInputError(
         "The verified access token does not contain a valid email claim",
+        "EMAIL_CLAIM_INVALID",
       );
     }
 
     try {
       assertIanaZone(input.homeIanaZone);
     } catch {
-      throw new InvalidInputError("homeIanaZone is not a valid IANA time zone");
+      throw new InvalidInputError(
+        "homeIanaZone is not a valid IANA time zone",
+        "HOME_ZONE_INVALID",
+        "homeIanaZone",
+      );
     }
 
     return this.rlsUnitOfWork.execute(auth, (transaction) =>

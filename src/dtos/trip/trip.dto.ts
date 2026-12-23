@@ -5,10 +5,12 @@ import {
   currencyCodeSchema,
   dateOnlySchema,
   deleteResponseSchema,
+  iataCodeSchema,
   utcDateTimeSchema,
   uuidSchema,
 } from "../common";
 import { locationLocatorSchema } from "../location";
+import { inviteStatusSchema, participantRoleSchema } from "../participant";
 
 export const tripStatusSchema = z.enum([
   "draft",
@@ -54,6 +56,19 @@ export const createTripBodySchema = z
     message: "budgetAmount and budgetCurrency must both be present or null",
   });
 
+/**
+ * One participant as a trip shows it: who, in what role and with what answer to
+ * the invitation. `displayName` is the traveler's name (first and last), shown
+ * only to the people on the trip, and never anything else from the traveler.
+ */
+export const tripParticipantSummarySchema = z.strictObject({
+  id: uuidSchema,
+  travelerId: uuidSchema,
+  role: participantRoleSchema,
+  inviteStatus: inviteStatusSchema,
+  displayName: z.string().nullable(),
+});
+
 export const createTripResponseSchema = z.strictObject({
   id: uuidSchema,
   ownerId: uuidSchema,
@@ -61,6 +76,8 @@ export const createTripResponseSchema = z.strictObject({
   destinationCity: z.string(),
   destinationCountry: countryCodeSchema,
   placeId: uuidSchema.nullable(),
+  /** The destination's airport code, when the destination is an airport. */
+  destinationIataCode: iataCodeSchema.nullable(),
   ianaZone: z.string(),
   startDate: dateOnlySchema,
   endDate: dateOnlySchema,
@@ -69,6 +86,7 @@ export const createTripResponseSchema = z.strictObject({
   budgetCurrency: currencyCodeSchema.nullable(),
   baseCurrency: currencyCodeSchema,
   coverImageUrl: z.string().nullable(),
+  participants: z.array(tripParticipantSummarySchema),
   createdAt: utcDateTimeSchema,
   updatedAt: utcDateTimeSchema,
 });
@@ -120,6 +138,9 @@ export class TripResponseDto extends createZodDto(createTripResponseSchema) {}
 
 export type CreateTripBody = z.infer<typeof createTripBodySchema>;
 export type UpdateTripBody = z.infer<typeof updateTripBodySchema>;
+export type TripParticipantSummary = z.infer<
+  typeof tripParticipantSummarySchema
+>;
 export type TripStatus = z.infer<typeof tripStatusSchema>;
 export type TripResponse = z.infer<typeof createTripResponseSchema>;
 export type DeleteTripResponse = z.infer<typeof deleteTripResponseSchema>;

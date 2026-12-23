@@ -16,6 +16,7 @@ export function ApiProtectedOperation(
     ApiOperation(metadata),
     ApiResponse({ status: 400, type: ErrorResponseDto }),
     ApiResponse({ status: 401, type: ErrorResponseDto }),
+    ApiResponse({ status: 403, type: ErrorResponseDto }),
     ApiResponse({ status: 404, type: ErrorResponseDto }),
     ApiResponse({ status: 409, type: ErrorResponseDto }),
     ApiResponse({ status: 422, type: ErrorResponseDto }),

@@ -293,17 +293,21 @@ describe.skipIf(!hasRlsRuntimeEnvironment())(
         .expect(422);
     });
 
-    it("rolls back booking persistence when traveler synchronization fails", async () => {
+    it("refuses a traveler who is not on the trip, naming it, and leaves no booking behind", async () => {
       const reference = "NEST-ROLLBACK";
-      await authorization(
+      const refused = await authorization(
         request(httpServer(app)).post(`/trips/${tripId}/bookings`),
       )
         .send({
           confirmationNumber: reference,
           details: flightDetails(missingTravelerId, reference),
-          title: "Must roll back",
+          title: "Must not be created",
         })
-        .expect(500);
+        .expect(422);
+      expect(refused.body).toMatchObject({
+        code: "TRAVELER_NOT_ON_TRIP",
+        field: "details.segments[0].travelers[0].travelerId",
+      });
 
       const bookings = await authorization(
         request(httpServer(app)).get(`/trips/${tripId}/bookings`),

@@ -40,6 +40,12 @@ export interface IParticipantRepository {
     participantId: string,
   ): Promise<TripParticipant | null>;
 
+  findByTraveler(
+    transaction: RlsTransactionClient,
+    tripId: string,
+    travelerId: string,
+  ): Promise<TripParticipant | null>;
+
   update(
     transaction: RlsTransactionClient,
     tripId: string,

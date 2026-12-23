@@ -57,6 +57,16 @@ export class PrismaBookingTravelerRepository implements IBookingTravelerReposito
     });
   }
 
+  findByTraveler(
+    transaction: RlsTransactionClient,
+    bookingId: string,
+    travelerId: string,
+  ): Promise<BookingTraveler | null> {
+    return transaction.bookingTraveler.findUnique({
+      where: { bookingId_travelerId: { bookingId, travelerId } },
+    });
+  }
+
   async update(
     transaction: RlsTransactionClient,
     bookingId: string,
@@ -129,9 +139,13 @@ export class PrismaBookingTravelerRepository implements IBookingTravelerReposito
             bookingId,
             travelerId: traveler.travelerId,
             seat: traveler.seat,
+            ticketNumber: traveler.ticketNumber ?? null,
           },
           update: {
             seat: traveler.seat,
+            ...(traveler.ticketNumber === undefined
+              ? {}
+              : { ticketNumber: traveler.ticketNumber }),
           },
         });
       }

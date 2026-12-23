@@ -1,3 +1,7 @@
+import {
+  acceptInvitationAsInvitee,
+  closePrivilegedFixture,
+} from "../__tests__/testing/privileged-fixture";
 import { ConfigService } from "@nestjs/config";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -228,6 +232,7 @@ describe.skipIf(!hasRlsRuntimeEnvironment())(
 
     afterAll(async () => {
       await resetFixture();
+      await closePrivilegedFixture();
       await prisma.onModuleDestroy();
     });
 
@@ -286,18 +291,24 @@ describe.skipIf(!hasRlsRuntimeEnvironment())(
     });
 
     it("lets accepted B read A's trip without inheriting document access", async () => {
-      await asAccountA((transaction) =>
+      // A may only INVITE B's traveler (pending); B's acceptance is B's own
+      // act, standing in here for the command that does not exist yet.
+      const invitation = await asAccountA((transaction) =>
         transaction.tripParticipant.create({
           data: {
             tripId: ids.trip,
             travelerId: ids.travelerB,
             role: ParticipantRole.VIEWER,
-            inviteStatus: InviteStatus.ACCEPTED,
+            inviteStatus: InviteStatus.PENDING,
             canViewDocuments: false,
             invitedAt: dbInstant("2027-01-02T00:00:00.000Z"),
-            respondedAt: dbInstant("2027-01-02T00:00:00.000Z"),
+            respondedAt: null,
           },
         }),
+      );
+      await acceptInvitationAsInvitee(
+        invitation.id,
+        dbInstant("2027-01-02T00:00:00.000Z"),
       );
 
       const resultForB = await asAccountB(async (transaction) => ({
