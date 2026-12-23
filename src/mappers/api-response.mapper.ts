@@ -5,6 +5,7 @@ import {
 } from "../domain/time";
 import {
   bookingDetailsStoredSchema,
+  type BookingDetailsStored,
   type BookingResponse,
 } from "../dtos/booking";
 import type { BookingTravelerResponse } from "../dtos/booking-traveler";
@@ -14,12 +15,9 @@ import type { TravelerResponse } from "../dtos/traveler";
 import type { TripResponse } from "../dtos/trip";
 import type { ViolationResponse } from "../dtos/violation";
 import type { Violation } from "../domain/engine/types";
+import type { BookingRecord } from "../repositories/interfaces/IBookingRepository";
 import type { TripRecord } from "../repositories/interfaces/ITripRepository";
-import type {
-  Booking,
-  Profile,
-  TripParticipant,
-} from "../generated/prisma/client";
+import type { Profile, TripParticipant } from "../generated/prisma/client";
 import {
   BookingStatus as PrismaBookingStatus,
   BookingType as PrismaBookingType,
@@ -177,8 +175,31 @@ const VERIFICATION_STATUS_RESPONSE: Record<
   VERIFIED: "verified",
   NEEDS_REVIEW: "needs-review",
 };
-export function bookingResponse(record: Booking): BookingResponse {
+/** The coordinates of a stored place, or null when the booking has none there. */
+function placeCoordinates(
+  place: BookingRecord["startPlace"],
+): BookingResponse["startCoordinates"] {
+  return place === null
+    ? null
+    : { latitude: Number(place.lat), longitude: Number(place.lng) };
+}
+
+/** The details as the API shows them: the kept coordinates are shown elsewhere. */
+function publicDetails(
+  stored: BookingDetailsStored | undefined,
+  type: BookingResponse["type"],
+): BookingResponse["details"] {
+  if (stored === undefined || stored.type !== type) return null;
+
+  return stored.type === "flight" ? stored : { type: stored.type };
+}
+
+export function bookingResponse(record: BookingRecord): BookingResponse {
   const details = bookingDetailsStoredSchema.safeParse(record.details);
+  const keptCoordinates =
+    details.success && details.data.type !== "flight"
+      ? details.data.coordinates
+      : undefined;
 
   let type: BookingResponse["type"];
 
@@ -224,8 +245,13 @@ export function bookingResponse(record: Booking): BookingResponse {
     endAt: record.endAt === null ? null : storedDateToUtcIso(record.endAt),
     endIanaZone: record.endIanaZone,
     endPlaceId: record.endPlaceId,
-    details:
-      details.success && details.data.type === type ? details.data : null,
+    // A place's own coordinates, else the ones the caller gave for a point with
+    // no place; never anything estimated.
+    startCoordinates:
+      placeCoordinates(record.startPlace) ?? keptCoordinates?.start ?? null,
+    endCoordinates:
+      placeCoordinates(record.endPlace) ?? keptCoordinates?.end ?? null,
+    details: publicDetails(details.success ? details.data : undefined, type),
     verificationStatus: VERIFICATION_STATUS_RESPONSE[record.verificationStatus],
     extractionConfidence: record.extractionConfidence?.toNumber() ?? null,
     rawIngestionId: record.rawIngestionId,

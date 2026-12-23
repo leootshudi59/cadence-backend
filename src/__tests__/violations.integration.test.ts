@@ -89,7 +89,12 @@ function flightDetails(
   };
 }
 
-function lodgingBody(title: string, checkIn: string, checkOut: string) {
+function lodgingBody(
+  travelerId: string,
+  title: string,
+  checkIn: string,
+  checkOut: string,
+) {
   const location = { source: "iata" as const, iataCode: "NRT" };
 
   return {
@@ -99,6 +104,7 @@ function lodgingBody(title: string, checkIn: string, checkOut: string) {
       end: { local: checkOut, location },
     },
     title,
+    travelers: [{ travelerId }],
   };
 }
 
@@ -233,10 +239,20 @@ describe.skipIf(!hasRlsRuntimeEnvironment())(
       // Nights of the 2nd and 3rd, then the 5th: the night of the 4th is open.
       lodgingIds = [
         await createBooking(
-          lodgingBody("Hotel A", "2027-06-02T15:00", "2027-06-04T11:00"),
+          lodgingBody(
+            travelerId,
+            "Hotel A",
+            "2027-06-02T15:00",
+            "2027-06-04T11:00",
+          ),
         ),
         await createBooking(
-          lodgingBody("Hotel B", "2027-06-05T15:00", "2027-06-06T10:00"),
+          lodgingBody(
+            travelerId,
+            "Hotel B",
+            "2027-06-05T15:00",
+            "2027-06-06T10:00",
+          ),
         ),
       ];
     }, 120_000);
@@ -269,7 +285,12 @@ describe.skipIf(!hasRlsRuntimeEnvironment())(
 
     it("recomputes from the current bookings: covering the night clears the violation", async () => {
       await createBooking(
-        lodgingBody("Hotel C", "2027-06-04T15:00", "2027-06-05T11:00"),
+        lodgingBody(
+          travelerId,
+          "Hotel C",
+          "2027-06-04T15:00",
+          "2027-06-05T11:00",
+        ),
       );
 
       const response = await asAccountA(
@@ -290,7 +311,10 @@ describe.skipIf(!hasRlsRuntimeEnvironment())(
         request(httpServer(app)).get(`/trips/${tripId}`),
       ).expect(404);
 
-      expect(hidden.body).toEqual({ error: "Trip not found" });
+      expect(hidden.body).toEqual({
+        error: "Trip not found",
+        code: "TRIP_NOT_FOUND",
+      });
       expect(hidden.body).toEqual(unknown.body);
       expect(hidden.body).toEqual(sameTripOtherRoute.body);
       expect(hidden.headers["content-type"]).toBe(

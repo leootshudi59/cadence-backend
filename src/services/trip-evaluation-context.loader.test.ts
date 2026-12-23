@@ -89,8 +89,9 @@ function setup(options: { visible?: boolean; bookingCount?: number } = {}) {
   const bookingRepository = {
     create: vi.fn<IBookingRepository["create"]>(),
     delete: vi.fn<IBookingRepository["delete"]>(),
-    findAll: vi
-      .fn<IBookingRepository["findAll"]>()
+    findAll: vi.fn<IBookingRepository["findAll"]>(),
+    findRowsForTrip: vi
+      .fn<IBookingRepository["findRowsForTrip"]>()
       .mockResolvedValue(
         Array.from({ length: bookingCount }, (_, index) => bookingRow(index)),
       ),
@@ -105,6 +106,7 @@ function setup(options: { visible?: boolean; bookingCount?: number } = {}) {
       .fn<IBookingTravelerRepository["findAllForTrip"]>()
       .mockResolvedValue([]),
     findById: vi.fn<IBookingTravelerRepository["findById"]>(),
+    findByTraveler: vi.fn<IBookingTravelerRepository["findByTraveler"]>(),
     syncForBooking: vi.fn<IBookingTravelerRepository["syncForBooking"]>(),
     update: vi.fn<IBookingTravelerRepository["update"]>(),
   };
@@ -158,7 +160,7 @@ describe("TripEvaluationContextLoader", () => {
       transaction,
       "trip-1",
     );
-    expect(bookingRepository.findAll).toHaveBeenCalledExactlyOnceWith(
+    expect(bookingRepository.findRowsForTrip).toHaveBeenCalledExactlyOnceWith(
       transaction,
       "trip-1",
     );
@@ -185,7 +187,7 @@ describe("TripEvaluationContextLoader", () => {
       expect(allCalls()).toBe(4);
       expect(tripRepository.findRowById).toHaveBeenCalledTimes(1);
       expect(participantRepository.findAll).toHaveBeenCalledTimes(1);
-      expect(bookingRepository.findAll).toHaveBeenCalledTimes(1);
+      expect(bookingRepository.findRowsForTrip).toHaveBeenCalledTimes(1);
       expect(bookingTravelerRepository.findAllForTrip).toHaveBeenCalledTimes(1);
     },
   );

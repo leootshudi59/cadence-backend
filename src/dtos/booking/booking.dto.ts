@@ -7,8 +7,26 @@ import {
   uuidSchema,
 } from "../common";
 import { localLocationTimeSchema } from "../location";
+import { createBookingTravelerBodySchema } from "../booking-traveler";
 
 const optionalTrimmedString = z.string().trim().min(1).optional();
+
+/** A point on Earth, as the response gives it: never estimated. */
+export const bookingCoordinatesSchema = z.strictObject({
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
+});
+
+/**
+ * Where a non-flight booking's endpoints are, when the caller located them by
+ * coordinates no place exists for: kept exactly as given, and only then (a
+ * place's own coordinates are read from the place). Written by the server,
+ * never accepted from a client.
+ */
+const storedCoordinatesSchema = z.strictObject({
+  start: bookingCoordinatesSchema.optional(),
+  end: bookingCoordinatesSchema.optional(),
+});
 
 const flightAirportEndpointInputSchema = z.strictObject({
   iataCode: z
@@ -86,6 +104,23 @@ const transportDetailsSchema = z.strictObject({
   type: z.literal("transport"),
 });
 
+/** What is stored for a non-flight: its details plus the coordinates above. */
+const trainStoredSchema = trainDetailsSchema.extend({
+  coordinates: storedCoordinatesSchema.optional(),
+});
+const lodgingStoredSchema = lodgingDetailsSchema.extend({
+  coordinates: storedCoordinatesSchema.optional(),
+});
+const activityStoredSchema = activityDetailsSchema.extend({
+  coordinates: storedCoordinatesSchema.optional(),
+});
+const restaurantStoredSchema = restaurantDetailsSchema.extend({
+  coordinates: storedCoordinatesSchema.optional(),
+});
+const transportStoredSchema = transportDetailsSchema.extend({
+  coordinates: storedCoordinatesSchema.optional(),
+});
+
 export const bookingDetailsInputSchema = z.discriminatedUnion("type", [
   flightDetailsInputSchema,
   trainDetailsSchema,
@@ -95,7 +130,18 @@ export const bookingDetailsInputSchema = z.discriminatedUnion("type", [
   transportDetailsSchema,
 ]);
 
+/** What the database holds (non-flights may carry `coordinates`). */
 export const bookingDetailsStoredSchema = z.discriminatedUnion("type", [
+  flightDetailsStoredSchema,
+  trainStoredSchema,
+  lodgingStoredSchema,
+  activityStoredSchema,
+  restaurantStoredSchema,
+  transportStoredSchema,
+]);
+
+/** What the API shows: the coordinates are in `startCoordinates`/`endCoordinates`. */
+export const bookingDetailsResponseSchema = z.discriminatedUnion("type", [
   flightDetailsStoredSchema,
   trainDetailsSchema,
   lodgingDetailsSchema,
@@ -126,6 +172,12 @@ const bookingWritableFields = {
   verificationStatus: verificationStatusSchema.default("verified"),
   extractionConfidence: z.number().min(0).max(1).nullable().optional(),
   rawIngestionId: uuidSchema.nullable().optional(),
+  /**
+   * Who the booking is for (every type but a flight, whose travelers are listed
+   * in its segments). The booking and these assignments are created in ONE
+   * transaction; at least one traveler is required, each on the trip.
+   */
+  travelers: z.array(createBookingTravelerBodySchema).optional(),
 };
 
 function scheduleMatchesDetails(
@@ -177,7 +229,11 @@ export const createBookingResponseSchema = z.strictObject({
   endAt: utcDateTimeSchema.nullable(),
   endIanaZone: z.string().nullable(),
   endPlaceId: uuidSchema.nullable(),
-  details: bookingDetailsStoredSchema.nullable(),
+  /** Where the booking starts, when known (its place's, or the coordinates given). */
+  startCoordinates: bookingCoordinatesSchema.nullable(),
+  /** Where the booking ends, when known. */
+  endCoordinates: bookingCoordinatesSchema.nullable(),
+  details: bookingDetailsResponseSchema.nullable(),
   verificationStatus: verificationStatusSchema,
   extractionConfidence: z.number().nullable(),
   rawIngestionId: uuidSchema.nullable(),
@@ -206,6 +262,8 @@ export const updateBookingBodySchema = z
     verificationStatus: verificationStatusSchema.optional(),
     extractionConfidence: bookingWritableFields.extractionConfidence,
     rawIngestionId: bookingWritableFields.rawIngestionId,
+    /** Sent only to CHANGE who the booking is for; omitted, the assignments stay. */
+    travelers: bookingWritableFields.travelers,
   })
   .refine((body) => Object.keys(body).length > 0, {
     message: "At least one field is required",
@@ -249,8 +307,10 @@ export class BookingResponseDto extends createZodDto(
   createBookingResponseSchema,
 ) {}
 
+export type BookingCoordinates = z.infer<typeof bookingCoordinatesSchema>;
 export type BookingDetailsInput = z.infer<typeof bookingDetailsInputSchema>;
 export type BookingDetailsStored = z.infer<typeof bookingDetailsStoredSchema>;
+export type BookingStoredCoordinates = z.infer<typeof storedCoordinatesSchema>;
 export type BookingStatus = z.infer<typeof bookingStatusSchema>;
 export type CreateBookingBody = z.infer<typeof createBookingBodySchema>;
 export type UpdateBookingBody = z.infer<typeof updateBookingBodySchema>;

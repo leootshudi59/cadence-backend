@@ -31,6 +31,11 @@ export class BookingTravelerService {
    * Optional seat and ticket number values are normalized to null before
    * persistence. The operation runs inside the authenticated RLS transaction.
    *
+   * Assigning a traveler EXACTLY as already assigned (same seat and ticket
+   * number) returns the existing assignment: `POST` of a booking now assigns
+   * its travelers itself, and a client that still assigns them afterwards must
+   * not see an error nor lose its booking. Any other difference is a conflict.
+   *
    * @param auth Verified authentication context.
    * @param bookingId Booking identifier.
    * @param input Validated traveler assignment payload.
@@ -43,17 +48,44 @@ export class BookingTravelerService {
     input: CreateBookingTravelerBody,
   ): Promise<BookingTraveler> {
     try {
-      return await this.rlsUnitOfWork.execute(auth, (transaction) =>
-        this.bookingTravelerRepository.create(transaction, {
+      return await this.rlsUnitOfWork.execute(auth, async (transaction) => {
+        const seat = input.seat ?? null;
+        const ticketNumber = input.ticketNumber ?? null;
+        const existing = await this.bookingTravelerRepository.findByTraveler(
+          transaction,
+          bookingId,
+          input.travelerId,
+        );
+
+        if (existing !== null) {
+          if (
+            existing.seat === seat &&
+            existing.ticketNumber === ticketNumber
+          ) {
+            return existing;
+          }
+
+          throw new ConflictError(
+            "Traveler is already assigned to this booking",
+            "TRAVELER_ALREADY_ASSIGNED",
+            "travelerId",
+          );
+        }
+
+        return this.bookingTravelerRepository.create(transaction, {
           bookingId,
           travelerId: input.travelerId,
-          seat: input.seat ?? null,
-          ticketNumber: input.ticketNumber ?? null,
-        }),
-      );
+          seat,
+          ticketNumber,
+        });
+      });
     } catch (error) {
       if (error instanceof UniqueConstraintViolationError) {
-        throw new ConflictError("Traveler is already assigned to this booking");
+        throw new ConflictError(
+          "Traveler is already assigned to this booking",
+          "TRAVELER_ALREADY_ASSIGNED",
+          "travelerId",
+        );
       }
 
       throw error;

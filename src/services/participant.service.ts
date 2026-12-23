@@ -76,7 +76,11 @@ export class ParticipantService {
         if (existing !== null) {
           if (isSameRequest(existing, input)) return existing;
 
-          throw new ConflictError("Traveler is already a trip participant");
+          throw new ConflictError(
+            "Traveler is already a trip participant",
+            "TRAVELER_ALREADY_PARTICIPANT",
+            "travelerId",
+          );
         }
 
         return this.participantRepository.create(transaction, {
@@ -88,7 +92,11 @@ export class ParticipantService {
       });
     } catch (error) {
       if (error instanceof UniqueConstraintViolationError) {
-        throw new ConflictError("Traveler is already a trip participant");
+        throw new ConflictError(
+          "Traveler is already a trip participant",
+          "TRAVELER_ALREADY_PARTICIPANT",
+          "travelerId",
+        );
       }
 
       throw error;

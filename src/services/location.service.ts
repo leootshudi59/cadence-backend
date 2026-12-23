@@ -4,7 +4,7 @@ import {
   NEAREST_PLACE_RADIUS_KM,
   TIMEZONE_RESOLVER,
 } from "../constants/timezone.constants";
-import { UnresolvedTimezoneError } from "../domain/errors";
+import { InvalidInputError, UnresolvedTimezoneError } from "../domain/errors";
 import { assertIanaZone } from "../domain/time";
 import type { LocationLocator } from "../dtos/location";
 import type { Place } from "../generated/prisma/client";
@@ -23,6 +23,11 @@ import {
  */
 export interface ResolvedLocation {
   city: string | null;
+  /**
+   * Where the location is, when known: the place's own coordinates, or the
+   * coordinates the caller gave. Never estimated.
+   */
+  coordinates: { latitude: number; longitude: number };
   country: string | null;
   ianaZone: string;
   iataCode: string | null;
@@ -53,6 +58,7 @@ function toResolvedLocation(place: Place): ResolvedAirportLocation {
   if (place.city === null || place.country === null) {
     throw new UnresolvedTimezoneError(
       "The resolved place is missing a city or country",
+      "LOCATION_UNUSABLE",
     );
   }
 
@@ -61,11 +67,16 @@ function toResolvedLocation(place: Place): ResolvedAirportLocation {
   } catch {
     throw new UnresolvedTimezoneError(
       "The resolved place has an invalid IANA zone",
+      "LOCATION_UNUSABLE",
     );
   }
 
   return {
     city: place.city,
+    coordinates: {
+      latitude: Number(place.lat),
+      longitude: Number(place.lng),
+    },
     country: place.country,
     ianaZone: place.ianaZone,
     iataCode: place.iataCode,
@@ -100,6 +111,8 @@ export class LocationService {
    *
    * @param transaction Current authenticated RLS transaction.
    * @param locator Coordinates or IATA code identifying the location.
+   * @param field Where the locator sits in the request body: a failure then
+   * names the input at fault (`<field>.iataCode` for an airport code).
    * @returns A validated resolved location.
    * @throws UnresolvedTimezoneError When no authoritative timezone can
    * be resolved for the supplied locator (stable `code` on the error).
@@ -107,12 +120,30 @@ export class LocationService {
   resolve(
     transaction: RlsTransactionClient,
     locator: Extract<LocationLocator, { source: "iata" }>,
+    field?: string,
   ): Promise<ResolvedAirportLocation>;
   resolve(
     transaction: RlsTransactionClient,
     locator: LocationLocator,
+    field?: string,
   ): Promise<ResolvedLocation>;
   async resolve(
+    transaction: RlsTransactionClient,
+    locator: LocationLocator,
+    field?: string,
+  ): Promise<ResolvedLocation> {
+    try {
+      return await this.resolveLocator(transaction, locator);
+    } catch (error) {
+      if (field !== undefined && error instanceof InvalidInputError) {
+        error.at(locator.source === "iata" ? `${field}.iataCode` : field);
+      }
+
+      throw error;
+    }
+  }
+
+  private async resolveLocator(
     transaction: RlsTransactionClient,
     locator: LocationLocator,
   ): Promise<ResolvedLocation> {
@@ -132,7 +163,7 @@ export class LocationService {
     if (place === null) {
       throw new UnresolvedTimezoneError(
         `No authoritative IANA zone exists for IATA code ${locator.iataCode}`,
-        "iata_code_unknown",
+        "IATA_CODE_UNKNOWN",
       );
     }
 
@@ -164,6 +195,7 @@ export class LocationService {
 
     return {
       city: nearest?.city ?? null,
+      coordinates: { latitude, longitude },
       country: nearest?.country ?? null,
       ianaZone,
       iataCode: null,
@@ -182,7 +214,7 @@ export class LocationService {
       if (error instanceof AmbiguousTimezoneError) {
         throw new UnresolvedTimezoneError(
           "Several IANA zones exist for these coordinates",
-          "coordinates_ambiguous_zone",
+          "COORDINATES_AMBIGUOUS_ZONE",
         );
       }
 
@@ -192,7 +224,7 @@ export class LocationService {
       ) {
         throw new UnresolvedTimezoneError(
           "No authoritative IANA zone exists for these coordinates",
-          "coordinates_no_zone",
+          "COORDINATES_NO_ZONE",
         );
       }
 
@@ -204,7 +236,7 @@ export class LocationService {
     if (zone.startsWith("Etc/")) {
       throw new UnresolvedTimezoneError(
         "No authoritative IANA zone exists for these coordinates",
-        "coordinates_no_zone",
+        "COORDINATES_NO_ZONE",
       );
     }
 

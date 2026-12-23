@@ -121,9 +121,7 @@ function updatePersistenceInput(
 
   if (input.birthDate !== undefined) {
     persistenceInput.birthDate =
-      input.birthDate === null
-        ? null
-        : dateOnlyToStoredDate(input.birthDate);
+      input.birthDate === null ? null : dateOnlyToStoredDate(input.birthDate);
   }
 
   if (input.earliestWakeTime !== undefined) {
@@ -163,7 +161,7 @@ export class TravelerService {
     @Inject(TRAVELER_REPOSITORY)
     private readonly travelerRepository: ITravelerRepository,
     private readonly rlsUnitOfWork: RlsUnitOfWork,
-  ) { }
+  ) {}
 
   /**
    * Creates a traveler owned by the currently authenticated account.
@@ -192,6 +190,8 @@ export class TravelerService {
       if (error instanceof UniqueConstraintViolationError) {
         throw new ConflictError(
           "The authenticated account is already linked to a traveler",
+          "ACCOUNT_ALREADY_LINKED",
+          "linkToAuthenticatedAccount",
         );
       }
 
@@ -219,10 +219,7 @@ export class TravelerService {
    * @returns The matching Prisma TravelerProfile.
    * @throws NotFoundError When the traveler does not exist or is not visible.
    */
-  findById(
-    auth: RequestAuth,
-    travelerId: string,
-  ): Promise<TravelerProfile> {
+  findById(auth: RequestAuth, travelerId: string): Promise<TravelerProfile> {
     return this.rlsUnitOfWork.execute(auth, async (transaction) => {
       const traveler = await this.travelerRepository.findById(
         transaction,

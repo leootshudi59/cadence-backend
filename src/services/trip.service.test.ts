@@ -187,7 +187,7 @@ describe("TripService.create", () => {
       caught = error;
     }
 
-    expect(caught).toMatchObject({ code: "traveler_required" });
+    expect(caught).toMatchObject({ code: "TRAVELER_REQUIRED" });
   });
 
   it("lets a failing owner step fail the whole call, so the transaction rolls the trip back", async () => {
@@ -205,13 +205,13 @@ describe("TripService.create", () => {
     const { locationService, participantRepository, service, tripRepository } =
       setup();
     locationService.resolve.mockRejectedValue(
-      new UnresolvedTimezoneError("no zone", "coordinates_no_zone"),
+      new UnresolvedTimezoneError("no zone", "COORDINATES_NO_ZONE"),
     );
 
     await expect(
       service.create(authWith(TRAVELER_ID), input),
     ).rejects.toMatchObject({
-      code: "coordinates_no_zone",
+      code: "COORDINATES_NO_ZONE",
     });
     expect(tripRepository.create).not.toHaveBeenCalled();
     expect(participantRepository.create).not.toHaveBeenCalled();
@@ -231,7 +231,7 @@ describe("TripService.create", () => {
     await expect(
       service.create(authWith(TRAVELER_ID), input),
     ).rejects.toMatchObject({
-      code: "destination_no_nearby_place",
+      code: "DESTINATION_NO_NEARBY_PLACE",
     });
     expect(tripRepository.create).not.toHaveBeenCalled();
   });
@@ -294,11 +294,11 @@ describe("TripService reads and updates", () => {
       destination: { source: "coordinates", latitude: 48.85, longitude: 2.35 },
     });
 
-    expect(locationService.resolve).toHaveBeenCalledWith(expect.anything(), {
-      source: "coordinates",
-      latitude: 48.85,
-      longitude: 2.35,
-    });
+    expect(locationService.resolve).toHaveBeenCalledWith(
+      expect.anything(),
+      { source: "coordinates", latitude: 48.85, longitude: 2.35 },
+      "destination",
+    );
     expect(tripRepository.update.mock.calls[0]?.[2]).toMatchObject({
       ianaZone: "Asia/Tokyo",
     });
@@ -307,14 +307,14 @@ describe("TripService reads and updates", () => {
   it("refuses a destination update that cannot be placed, writing nothing", async () => {
     const { locationService, service, tripRepository } = setup();
     locationService.resolve.mockRejectedValue(
-      new UnresolvedTimezoneError("x", "coordinates_no_zone"),
+      new UnresolvedTimezoneError("x", "COORDINATES_NO_ZONE"),
     );
 
     await expect(
       service.update(authWith(TRAVELER_ID), TRIP_ID, {
         destination: { source: "coordinates", latitude: 0, longitude: 0 },
       }),
-    ).rejects.toMatchObject({ code: "coordinates_no_zone" });
+    ).rejects.toMatchObject({ code: "COORDINATES_NO_ZONE" });
     expect(tripRepository.update).not.toHaveBeenCalled();
   });
 });

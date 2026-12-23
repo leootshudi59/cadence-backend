@@ -10,6 +10,11 @@ export interface BookingTravelerPersistenceInput {
 
 export interface NormalizedBookingTraveler {
   seat: string | null;
+  /**
+   * `undefined` leaves an existing assignment's ticket number as it is (a
+   * flight's legs know seats only); a string or null sets it.
+   */
+  ticketNumber?: string | null;
   travelerId: string;
 }
 
@@ -41,6 +46,12 @@ export interface IBookingTravelerRepository {
     transaction: RlsTransactionClient,
     bookingId: string,
     bookingTravelerId: string,
+  ): Promise<BookingTraveler | null>;
+
+  findByTraveler(
+    transaction: RlsTransactionClient,
+    bookingId: string,
+    travelerId: string,
   ): Promise<BookingTraveler | null>;
 
   update(

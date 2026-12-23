@@ -17,6 +17,11 @@ import type { IParticipantRepository } from "../repositories/interfaces/IPartici
 import { PrismaParticipantRepository } from "../repositories/prisma/prisma-participant.repository";
 import { PrismaTripRepository } from "../repositories/prisma/prisma-trip.repository";
 import { RlsUnitOfWork } from "../repositories/rls-unit-of-work";
+import { utcNowStoredDate } from "../domain/time";
+import {
+  acceptInvitationAsInvitee,
+  closePrivilegedFixture,
+} from "./testing/privileged-fixture";
 
 /*
  * Hosted proof of the trip API gaps (step 51), through rls_client, on four fixed
@@ -181,6 +186,7 @@ describe.skipIf(!hasRlsRuntimeEnvironment())(
 
     afterAll(async () => {
       await wipe();
+      await closePrivilegedFixture();
       await app.close();
     }, 90_000);
 
@@ -253,7 +259,7 @@ describe.skipIf(!hasRlsRuntimeEnvironment())(
 
         expect(response.body).toEqual({
           error: expect.any(String) as string,
-          code: "traveler_required",
+          code: "TRAVELER_REQUIRED",
         });
         expect(await countTrips("e")).toBe(0);
       }, 60_000);
@@ -348,7 +354,8 @@ describe.skipIf(!hasRlsRuntimeEnvironment())(
 
         expect(response.body).toEqual({
           error: "No authoritative IANA zone exists for these coordinates",
-          code: "coordinates_no_zone",
+          code: "COORDINATES_NO_ZONE",
+          field: "destination",
         });
         expect(await countTrips("a")).toBe(before);
       }, 60_000);
@@ -366,7 +373,7 @@ describe.skipIf(!hasRlsRuntimeEnvironment())(
         ).expect(422);
 
         expect(response.body).toMatchObject({
-          code: "destination_no_nearby_place",
+          code: "DESTINATION_NO_NEARBY_PLACE",
         });
       }, 60_000);
     });
@@ -463,12 +470,15 @@ describe.skipIf(!hasRlsRuntimeEnvironment())(
         );
         ownerParticipantId = created.participants[0]?.id as string;
 
+        // The owner can only INVITE another account's traveler (pending);
+        // accepting is B's own act, stood in for by the privileged fixture.
         const guest = await post("a", `/trips/${tripId}/participants`, {
           travelerId: traveler.b,
           role: "viewer",
-          inviteStatus: "accepted",
+          inviteStatus: "pending",
         }).expect(201);
         guestParticipantId = (guest.body as { id: string }).id;
+        await acceptInvitationAsInvitee(guestParticipantId, utcNowStoredDate());
 
         const pending = await post("a", `/trips/${tripId}/participants`, {
           travelerId: traveler.c,

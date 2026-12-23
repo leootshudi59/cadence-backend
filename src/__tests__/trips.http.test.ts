@@ -250,7 +250,7 @@ describe("trips over HTTP", () => {
 
       expect(response.body).toEqual({
         error: expect.stringContaining("traveler") as string,
-        code: "traveler_required",
+        code: "TRAVELER_REQUIRED",
       });
       expect(tripCreate).not.toHaveBeenCalled();
       expect(participantCreate).not.toHaveBeenCalled();
@@ -288,7 +288,8 @@ describe("trips over HTTP", () => {
 
       expect(response.body).toEqual({
         error: "No authoritative IANA zone exists for these coordinates",
-        code: "coordinates_no_zone",
+        code: "COORDINATES_NO_ZONE",
+        field: "destination",
       });
       expect(tripCreate).not.toHaveBeenCalled();
     });
@@ -299,7 +300,7 @@ describe("trips over HTTP", () => {
       ).expect(422);
 
       expect(response.body).toMatchObject({
-        code: "destination_no_nearby_place",
+        code: "DESTINATION_NO_NEARBY_PLACE",
       });
     });
 
@@ -308,22 +309,30 @@ describe("trips over HTTP", () => {
         body({ source: "iata", iataCode: "ZZZ" }),
       ).expect(422);
 
-      expect(response.body).toMatchObject({ code: "iata_code_unknown" });
+      expect(response.body).toMatchObject({ code: "IATA_CODE_UNKNOWN" });
     });
 
-    it("leaves a reversed date range a 422 with no code (step 52 gives it one)", async () => {
+    it("answers a reversed date range with a 422, its code and the field at fault", async () => {
       const response = await post({
         ...body({ source: "iata", iataCode: "NRT" }),
         startDate: "2027-06-09",
       }).expect(422);
 
-      expect(response.body).not.toHaveProperty("code");
+      expect(response.body).toEqual({
+        error: "endDate must be on or after startDate",
+        code: "DATE_RANGE_INVALID",
+        field: "endDate",
+      });
     });
 
-    it("leaves a malformed body the existing 400 with no code", async () => {
+    it("answers a malformed body with a 400, VALIDATION_FAILED and the first field at fault", async () => {
       const response = await post({ title: "" }).expect(400);
 
-      expect(Object.keys(response.body as object)).toEqual(["error"]);
+      expect(response.body).toEqual({
+        error: "Validation failed",
+        code: "VALIDATION_FAILED",
+        field: "title",
+      });
     });
   });
 

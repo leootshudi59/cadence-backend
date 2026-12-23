@@ -20,6 +20,8 @@ function databasePlace(overrides: Partial<Place> = {}): Place {
     country: "JP",
     ianaZone: "Asia/Tokyo",
     iataCode: "NRT",
+    lat: 35.76858,
+    lng: 140.388714,
     ...overrides,
   } as Place;
 }
@@ -87,6 +89,7 @@ describe("LocationService", () => {
       }),
     ).resolves.toEqual({
       city: airport.city,
+      coordinates: { latitude: 35.76858, longitude: 140.388714 },
       country: airport.country,
       ianaZone: airport.ianaZone,
       iataCode: airport.code,
@@ -109,7 +112,7 @@ describe("LocationService", () => {
     ).rejects.toThrow(
       new UnresolvedTimezoneError(
         "No authoritative IANA zone exists for IATA code NRT",
-        "iata_code_unknown",
+        "IATA_CODE_UNKNOWN",
       ),
     );
     expect(repository.findByIataCode).toHaveBeenCalledExactlyOnceWith(
@@ -138,7 +141,7 @@ describe("LocationService", () => {
     ).rejects.toThrow(
       new UnresolvedTimezoneError(
         "No authoritative IANA zone exists for IATA code ZZZ",
-        "iata_code_unknown",
+        "IATA_CODE_UNKNOWN",
       ),
     );
   });
@@ -175,6 +178,7 @@ describe("LocationService", () => {
       }),
     ).resolves.toEqual({
       city: "Narita",
+      coordinates: { latitude: 35.76858, longitude: 140.388714 },
       country: "JP",
       ianaZone: "Asia/Tokyo",
       iataCode: "NRT",
@@ -213,6 +217,7 @@ describe("LocationService", () => {
 
         await expect(resolveAt(service, latitude, longitude)).resolves.toEqual({
           city: null,
+          coordinates: { latitude, longitude },
           country: null,
           ianaZone,
           iataCode: null,
@@ -288,7 +293,7 @@ describe("LocationService", () => {
 
         expect(failure).toBeInstanceOf(UnresolvedTimezoneError);
         expect(failure).toMatchObject({
-          code: "coordinates_no_zone",
+          code: "COORDINATES_NO_ZONE",
           message: "No authoritative IANA zone exists for these coordinates",
         });
         expect(repository.findNearestPlace).not.toHaveBeenCalled();
@@ -306,7 +311,7 @@ describe("LocationService", () => {
       });
 
       await expect(resolveAt(service, 1, 2)).rejects.toMatchObject({
-        code: "coordinates_ambiguous_zone",
+        code: "COORDINATES_AMBIGUOUS_ZONE",
       });
     });
 
@@ -314,7 +319,7 @@ describe("LocationService", () => {
       const { service } = setup(new GeoTzTimezoneResolver(() => []));
 
       await expect(resolveAt(service, 10, 10)).rejects.toMatchObject({
-        code: "coordinates_no_zone",
+        code: "COORDINATES_NO_ZONE",
       });
     });
 
@@ -335,6 +340,48 @@ describe("LocationService", () => {
 
     await expect(
       service.resolve(transaction, { source: "iata", iataCode: "ZZZ" }),
-    ).rejects.toMatchObject({ code: "iata_code_unknown" });
+    ).rejects.toMatchObject({ code: "IATA_CODE_UNKNOWN" });
+  });
+
+  describe("naming the input at fault", () => {
+    it("puts an unknown airport code on the locator's iataCode", async () => {
+      const { repository, service } = setup();
+      repository.findByIataCode.mockResolvedValue(null);
+
+      await expect(
+        service.resolve(
+          transaction,
+          { source: "iata", iataCode: "ZZZ" },
+          "schedule.start.location",
+        ),
+      ).rejects.toMatchObject({
+        code: "IATA_CODE_UNKNOWN",
+        field: "schedule.start.location.iataCode",
+      });
+    });
+
+    it("puts an unplaceable point on the locator itself", async () => {
+      const { service } = setup();
+
+      await expect(
+        service.resolve(
+          transaction,
+          { source: "coordinates", latitude: 0, longitude: -30 },
+          "destination",
+        ),
+      ).rejects.toMatchObject({
+        code: "COORDINATES_NO_ZONE",
+        field: "destination",
+      });
+    });
+
+    it("names no field when the caller does not say where the locator sits", async () => {
+      const { repository, service } = setup();
+      repository.findByIataCode.mockResolvedValue(null);
+
+      await expect(
+        service.resolve(transaction, { source: "iata", iataCode: "ZZZ" }),
+      ).rejects.toMatchObject({ field: undefined });
+    });
   });
 });

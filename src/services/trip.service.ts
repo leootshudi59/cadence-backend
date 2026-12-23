@@ -45,7 +45,8 @@ function placedDestination(destination: ResolvedLocation): {
   if (destination.city === null || destination.country === null) {
     throw new UnresolvedTimezoneError(
       "No known place lies near these coordinates, so the trip's city and country cannot be filled in",
-      "destination_no_nearby_place",
+      "DESTINATION_NO_NEARBY_PLACE",
+      "destination",
     );
   }
 
@@ -108,6 +109,7 @@ export class TripService {
       const destination = await this.locationService.resolve(
         transaction,
         input.destination,
+        "destination",
       );
       const { city, country } = placedDestination(destination);
 
@@ -225,6 +227,8 @@ export class TripService {
       if ((finalBudgetAmount === null) !== (finalBudgetCurrency === null)) {
         throw new InvalidInputError(
           "budgetAmount and budgetCurrency must both be present or null",
+          "BUDGET_INCOMPLETE",
+          "budgetAmount",
         );
       }
 
@@ -266,6 +270,7 @@ export class TripService {
         const destination = await this.locationService.resolve(
           transaction,
           input.destination,
+          "destination",
         );
 
         const { city, country } = placedDestination(destination);

@@ -62,7 +62,10 @@ export class TripEvaluationContextLoader {
       transaction,
       tripId,
     );
-    const bookings = await this.bookingRepository.findAll(transaction, tripId);
+    const bookings = await this.bookingRepository.findRowsForTrip(
+      transaction,
+      tripId,
+    );
     const bookingTravelers =
       await this.bookingTravelerRepository.findAllForTrip(transaction, tripId);
 
