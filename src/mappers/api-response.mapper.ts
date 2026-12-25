@@ -10,12 +10,14 @@ import {
 } from "../dtos/booking";
 import type { BookingTravelerResponse } from "../dtos/booking-traveler";
 import type { ParticipantResponse } from "../dtos/participant";
+import type { PersonByHandleResponse } from "../dtos/people";
 import type { ProfileResponse } from "../dtos/profile";
 import type { TravelerResponse } from "../dtos/traveler";
 import type { TripResponse } from "../dtos/trip";
 import type { ViolationResponse } from "../dtos/violation";
 import type { Violation } from "../domain/engine/types";
 import type { BookingRecord } from "../repositories/interfaces/IBookingRepository";
+import type { PersonByHandle } from "../repositories/interfaces/IPersonRepository";
 import type { TripRecord } from "../repositories/interfaces/ITripRepository";
 import type { Profile, TripParticipant } from "../generated/prisma/client";
 import {
@@ -38,11 +40,26 @@ export function profileResponse(record: Profile): ProfileResponse {
     email: record.email,
     displayName: record.displayName,
     avatarUrl: record.avatarUrl,
+    handle: record.handle,
     locale: record.locale,
     homeIanaZone: record.homeIanaZone,
     baseCurrency: record.baseCurrency,
     createdAt: storedDateToUtcIso(record.createdAt),
     updatedAt: storedDateToUtcIso(record.updatedAt),
+  };
+}
+
+/**
+ * An exact handle lookup's answer: these three fields and nothing else, picked
+ * one by one so a column added to the lookup later can never reach a stranger.
+ */
+export function personByHandleResponse(
+  person: PersonByHandle,
+): PersonByHandleResponse {
+  return {
+    handle: person.handle,
+    displayName: person.displayName,
+    isSelf: person.isSelf,
   };
 }
 

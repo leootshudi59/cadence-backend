@@ -14,6 +14,7 @@ import { SupabaseAuthGuard } from "./guards/supabase-auth.guard";
 import { AuthModule } from "./modules/auth.module";
 import { BookingModule } from "./modules/booking.module";
 import { DatabaseModule } from "./modules/database.module";
+import { PeopleModule } from "./modules/people.module";
 import { ProfileModule } from "./modules/profile.module";
 import { TravelerModule } from "./modules/traveler.module";
 import { TripModule } from "./modules/trip.module";
@@ -31,6 +32,7 @@ import { OpenApiDocumentService } from "./openapi/openapi-document.service";
     DatabaseModule,
     AuthModule,
     ProfileModule,
+    PeopleModule,
     TravelerModule,
     TripModule,
     BookingModule,

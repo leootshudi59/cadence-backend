@@ -10,6 +10,7 @@ interface ProtectedOperationMetadata {
 
 export function ApiProtectedOperation(
   metadata: ProtectedOperationMetadata,
+  options: { readonly rateLimited?: boolean } = {},
 ): MethodDecorator {
   return applyDecorators(
     ApiBearerAuth(BEARER_AUTH_SCHEME),
@@ -20,6 +21,10 @@ export function ApiProtectedOperation(
     ApiResponse({ status: 404, type: ErrorResponseDto }),
     ApiResponse({ status: 409, type: ErrorResponseDto }),
     ApiResponse({ status: 422, type: ErrorResponseDto }),
+    // A per-account request budget: `Too many requests`, no code, `Retry-After`.
+    ...(options.rateLimited === true
+      ? [ApiResponse({ status: 429, type: ErrorResponseDto })]
+      : []),
   );
 }
 

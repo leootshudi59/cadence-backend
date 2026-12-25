@@ -21,4 +21,16 @@ export interface IProfileRepository {
     transaction: RlsTransactionClient,
     input: PutProfilePersistenceInput,
   ): Promise<Profile>;
+
+  /**
+   * Sets the account's handle (already normalized and checked) and frees the
+   * old one in the same statement. Returns null when the account has no
+   * profile. A handle another account holds raises
+   * `UniqueConstraintViolationError`.
+   */
+  setHandle(
+    transaction: RlsTransactionClient,
+    accountId: string,
+    handle: string,
+  ): Promise<Profile | null>;
 }

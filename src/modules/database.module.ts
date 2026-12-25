@@ -5,6 +5,7 @@ import {
   IDENTITY_REPOSITORY,
   LOCATION_REPOSITORY,
   PARTICIPANT_REPOSITORY,
+  PERSON_REPOSITORY,
   PROFILE_REPOSITORY,
   TRAVELER_REPOSITORY,
   TRIP_REPOSITORY,
@@ -15,6 +16,7 @@ import { PrismaBookingTravelerRepository } from "../repositories/prisma/prisma-b
 import { PrismaBookingRepository } from "../repositories/prisma/prisma-booking.repository";
 import { PrismaLocationRepository } from "../repositories/prisma/prisma-location.repository";
 import { PrismaParticipantRepository } from "../repositories/prisma/prisma-participant.repository";
+import { PrismaPersonRepository } from "../repositories/prisma/prisma-person.repository";
 import { PrismaProfileRepository } from "../repositories/prisma/prisma-profile.repository";
 import { PrismaTravelerRepository } from "../repositories/prisma/prisma-traveler.repository";
 import { PrismaTripRepository } from "../repositories/prisma/prisma-trip.repository";
@@ -22,6 +24,7 @@ import { RlsUnitOfWork } from "../repositories/rls-unit-of-work";
 
 const repositoryProviders = [
   { provide: PROFILE_REPOSITORY, useClass: PrismaProfileRepository },
+  { provide: PERSON_REPOSITORY, useClass: PrismaPersonRepository },
   { provide: TRAVELER_REPOSITORY, useClass: PrismaTravelerRepository },
   { provide: TRIP_REPOSITORY, useClass: PrismaTripRepository },
   { provide: PARTICIPANT_REPOSITORY, useClass: PrismaParticipantRepository },
@@ -36,6 +39,7 @@ const repositoryProviders = [
 
 const repositoryTokens = [
   PROFILE_REPOSITORY,
+  PERSON_REPOSITORY,
   TRAVELER_REPOSITORY,
   TRIP_REPOSITORY,
   PARTICIPANT_REPOSITORY,

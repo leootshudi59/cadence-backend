@@ -34,6 +34,15 @@ export const ERROR_CODE_INFO = {
     status: 400,
     meaning: "The same traveler is listed twice.",
   },
+  HANDLE_INVALID: {
+    status: 400,
+    meaning:
+      "A handle is 3 to 20 characters: lowercase letters, digits and underscores.",
+  },
+  HANDLE_RESERVED: {
+    status: 400,
+    meaning: "This handle is reserved and cannot be used.",
+  },
   PASSWORD_REJECTED: {
     status: 400,
     meaning: "The password does not meet the requirements.",
@@ -76,6 +85,10 @@ export const ERROR_CODE_INFO = {
     status: 404,
     meaning: "The account has no profile yet.",
   },
+  HANDLE_NOT_FOUND: {
+    status: 404,
+    meaning: "No account has exactly this handle.",
+  },
   // 409
   TRAVELER_REQUIRED: {
     status: 409,
@@ -97,6 +110,10 @@ export const ERROR_CODE_INFO = {
   ACCOUNT_ALREADY_LINKED: {
     status: 409,
     meaning: "The account is already linked to a traveler.",
+  },
+  HANDLE_TAKEN: {
+    status: 409,
+    meaning: "Another account already has this handle.",
   },
   // 422: well-formed, but the content cannot be accepted
   DATE_RANGE_INVALID: {

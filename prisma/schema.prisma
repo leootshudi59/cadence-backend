@@ -161,6 +161,7 @@ model Profile {
   homeIanaZone   String   @default("Europe/Paris") @map("home_iana_zone")
   baseCurrency   String   @default("EUR") @map("base_currency") @db.Char(3)
   ingestionAlias String?  @unique(map: "profiles_ingestion_alias_key") @map("ingestion_alias")
+  handle         String?  @unique(map: "profiles_handle_key") @map("handle")
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 

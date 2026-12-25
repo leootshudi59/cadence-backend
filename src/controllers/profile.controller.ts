@@ -1,11 +1,20 @@
-import { Body, Controller, Get, HttpStatus, Put } from "@nestjs/common";
+import {
+  Body,
+  Controller,
+  Get,
+  HttpStatus,
+  Put,
+  UseGuards,
+} from "@nestjs/common";
 import { ApiTags } from "@nestjs/swagger";
+import { ThrottlerGuard } from "@nestjs/throttler";
 import { ZodResponse } from "nestjs-zod";
 import type { RequestAuth } from "../auth/types";
 import { ApiProtectedOperation } from "../decorators/api-operation.decorator";
 import { CurrentAuth } from "../decorators/current-auth.decorator";
 import {
   GetProfileResponseDto,
+  PutHandleDto,
   PutProfileDto,
   PutProfileResponseDto,
   type ProfileResponse,
@@ -39,5 +48,30 @@ export class ProfileController {
     @Body() input: PutProfileDto,
   ): Promise<ProfileResponse> {
     return profileResponse(await this.profileService.putCurrent(auth, input));
+  }
+
+  /**
+   * A dedicated route, not a field of the full replace above: `PUT /profile`
+   * resets what it omits, so a handle there would mean "clear" or "keep" by
+   * accident. It shares the per-account request budget of the handle lookup,
+   * because `HANDLE_TAKEN` also tells whether a handle exists.
+   */
+  @Put("handle")
+  @UseGuards(ThrottlerGuard)
+  @ApiProtectedOperation(
+    {
+      operationId: "putProfileHandle",
+      summary: "Set or change the authenticated account's handle",
+    },
+    { rateLimited: true },
+  )
+  @ZodResponse({ type: PutProfileResponseDto, status: HttpStatus.OK })
+  async putHandle(
+    @CurrentAuth() auth: RequestAuth,
+    @Body() input: PutHandleDto,
+  ): Promise<ProfileResponse> {
+    return profileResponse(
+      await this.profileService.setHandle(auth, input.handle),
+    );
   }
 }

@@ -9,6 +9,7 @@ interface CodedError {
 const NOT_FOUND_CODES: Readonly<Record<string, ErrorCode>> = {
   Booking: "BOOKING_NOT_FOUND",
   "Booking traveler": "BOOKING_TRAVELER_NOT_FOUND",
+  Handle: "HANDLE_NOT_FOUND",
   Profile: "PROFILE_NOT_FOUND",
   Traveler: "TRAVELER_NOT_FOUND",
   Trip: "TRIP_NOT_FOUND",
@@ -43,14 +44,14 @@ export class ConflictError extends Error implements CodedError {
 
 /**
  * The signed-in account has no traveler of its own, so it cannot be a trip's
- * owner participant. Nothing has been written when this is thrown.
+ * owner participant or hold a handle (nobody could invite it). Nothing has been
+ * written when this is thrown.
  */
 export class TravelerRequiredError extends ConflictError {
-  constructor() {
-    super(
-      "Your account has no traveler profile yet: create it before creating a trip",
-      "TRAVELER_REQUIRED",
-    );
+  constructor(
+    message = "Your account has no traveler profile yet: create it before creating a trip",
+  ) {
+    super(message, "TRAVELER_REQUIRED");
     this.name = "TravelerRequiredError";
   }
 }

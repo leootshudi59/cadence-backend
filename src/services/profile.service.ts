@@ -2,7 +2,15 @@ import { Inject, Injectable } from "@nestjs/common";
 import { z } from "zod";
 import type { RequestAuth } from "../auth/types";
 import { PROFILE_REPOSITORY } from "../constants/repository-tokens.constants";
-import { InvalidInputError, NotFoundError } from "../domain/errors";
+import {
+  ConflictError,
+  InvalidInputError,
+  InvalidRequestError,
+  NotFoundError,
+  TravelerRequiredError,
+  UniqueConstraintViolationError,
+} from "../domain/errors";
+import { checkHandle } from "../domain/handles";
 import { assertIanaZone } from "../domain/time";
 import type { PutProfileBody } from "../dtos/profile";
 import type { Profile } from "../generated/prisma/client";
@@ -91,5 +99,66 @@ export class ProfileService {
         baseCurrency: input.baseCurrency,
       }),
     );
+  }
+
+  /**
+   * Sets or changes the handle of the current account; the old one is free the
+   * moment this returns. The text is normalized first (trimmed, one leading @
+   * removed, ASCII lowercase) and then judged, so "@Leo " is "leo".
+   *
+   * Setting the handle the account already has succeeds and changes nothing.
+   * The account needs a traveler of its own (nobody could invite it otherwise).
+   *
+   * @throws InvalidRequestError `HANDLE_INVALID` or `HANDLE_RESERVED`, field `handle`.
+   * @throws TravelerRequiredError When the account has no linked traveler.
+   * @throws ConflictError `HANDLE_TAKEN` when another account holds the handle.
+   * @throws NotFoundError When the account has no profile yet.
+   */
+  async setHandle(auth: RequestAuth, rawHandle: string): Promise<Profile> {
+    const checked = checkHandle(rawHandle);
+
+    if (checked.kind === "invalid") {
+      throw new InvalidRequestError(
+        "A handle is 3 to 20 characters: lowercase letters, digits and underscores",
+        "HANDLE_INVALID",
+        "handle",
+      );
+    }
+    if (checked.kind === "reserved") {
+      throw new InvalidRequestError(
+        "This handle is reserved",
+        "HANDLE_RESERVED",
+        "handle",
+      );
+    }
+    if (auth.travelerProfileId === null) {
+      throw new TravelerRequiredError(
+        "Your account has no traveler profile yet: create it before choosing a handle",
+      );
+    }
+
+    let profile: Profile | null;
+    try {
+      profile = await this.rlsUnitOfWork.execute(auth, (transaction) =>
+        this.profileRepository.setHandle(
+          transaction,
+          auth.accountId,
+          checked.handle,
+        ),
+      );
+    } catch (error) {
+      if (error instanceof UniqueConstraintViolationError) {
+        throw new ConflictError(
+          "Another account already has this handle",
+          "HANDLE_TAKEN",
+          "handle",
+        );
+      }
+      throw error;
+    }
+
+    if (profile === null) throw new NotFoundError("Profile");
+
+    return profile;
   }
 }

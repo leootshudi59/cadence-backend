@@ -33,7 +33,9 @@ const expectedPaths = [
   "/bookings/{bookingId}/travelers/{bookingTravelerId}",
   "/health",
   "/openapi.json",
+  "/people/by-handle/{handle}",
   "/profile",
+  "/profile/handle",
   "/travelers",
   "/travelers/{travelerId}",
   "/trips",
@@ -66,6 +68,8 @@ const expectedOperations = [
   ["get", "/openapi.json", 200],
   ["get", "/profile", 200],
   ["put", "/profile", 200],
+  ["put", "/profile/handle", 200],
+  ["get", "/people/by-handle/{handle}", 200],
   ["post", "/travelers", 201],
   ["get", "/travelers", 200],
   ["get", "/travelers/{travelerId}", 200],
@@ -214,7 +218,7 @@ describe("Nest Express and OpenAPI contract", () => {
         ).length,
       0,
     );
-    expect(operationCount).toBe(36);
+    expect(operationCount).toBe(38);
   });
 
   it("documents the sign-up routes: their bodies, their 202 answers, and 401 only where it can happen", async () => {
@@ -331,8 +335,84 @@ describe("Nest Express and OpenAPI contract", () => {
         "DATE_RANGE_INVALID",
         "VALIDATION_FAILED",
         "COORDINATES_NO_ZONE",
+        "HANDLE_INVALID",
+        "HANDLE_RESERVED",
+        "HANDLE_TAKEN",
+        "HANDLE_NOT_FOUND",
       ]),
     );
+  });
+
+  it("documents the handle contract: the profile's handle, its own route, the exact lookup and the 429", async () => {
+    const response = await request(httpServer(app))
+      .get("/openapi.json")
+      .set("Authorization", "Bearer valid")
+      .expect(200);
+    const document = z
+      .object({
+        components: z.object({
+          schemas: z.record(z.string(), z.record(z.string(), z.unknown())),
+        }),
+        paths: z.record(z.string(), z.record(z.string(), z.unknown())),
+      })
+      .parse(response.body);
+    const schemas = document.components.schemas;
+    const properties = (name: string): Record<string, unknown> =>
+      z
+        .record(z.string(), z.unknown())
+        .parse(schemas[name]?.["properties"] ?? {});
+    const required = (name: string): unknown[] =>
+      z.array(z.unknown()).parse(schemas[name]?.["required"] ?? []);
+    const responsesOf = (path: string, method: string): string[] =>
+      Object.keys(
+        z
+          .object({ responses: z.record(z.string(), z.unknown()) })
+          .parse(document.paths[path]?.[method]).responses,
+      );
+
+    // GET /profile and both PUTs carry the handle, null while there is none.
+    for (const name of [
+      "GetProfileResponseDto_Output",
+      "PutProfileResponseDto_Output",
+    ]) {
+      expect(Object.keys(properties(name)), name).toContain("handle");
+      expect(required(name), name).toContain("handle");
+    }
+
+    // The full replace does NOT take a handle: it has its own request body.
+    const putProfileBody = Object.keys(properties("PutProfileDto"));
+    expect(putProfileBody).toContain("displayName");
+    expect(putProfileBody).not.toContain("handle");
+    expect(Object.keys(properties("PutHandleDto"))).toEqual(["handle"]);
+
+    // The lookup answers exactly three fields, whatever else the account has.
+    expect(
+      Object.keys(properties("PersonByHandleResponseDto_Output")).sort(),
+    ).toEqual(["displayName", "handle", "isSelf"]);
+    expect(required("PersonByHandleResponseDto_Output").sort()).toEqual([
+      "displayName",
+      "handle",
+      "isSelf",
+    ]);
+
+    // Both throttled operations document the 429, and only they do.
+    expect(responsesOf("/people/by-handle/{handle}", "get")).toContain("429");
+    expect(responsesOf("/profile/handle", "put")).toContain("429");
+    expect(responsesOf("/profile", "put")).not.toContain("429");
+    expect(responsesOf("/trips", "get")).not.toContain("429");
+
+    // The path parameter is documented, and there is no list or search route.
+    const lookup = z
+      .object({
+        parameters: z.array(z.object({ in: z.string(), name: z.string() })),
+      })
+      .parse(document.paths["/people/by-handle/{handle}"]?.["get"]);
+    expect(lookup.parameters).toEqual([
+      expect.objectContaining({ in: "path", name: "handle" }),
+    ]);
+    expect(
+      Object.keys(document.paths).filter((path) => path.startsWith("/people")),
+    ).toEqual(["/people/by-handle/{handle}"]);
   });
 
   it("documents the booking contract: travelers on create and update, coordinates in the answer", async () => {
