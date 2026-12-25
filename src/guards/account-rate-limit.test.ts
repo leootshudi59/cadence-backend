@@ -1,6 +1,18 @@
 import { UnauthorizedException, type ExecutionContext } from "@nestjs/common";
 import { describe, expect, it } from "vitest";
-import { accountTracker, sharedAccountKey } from "./account-rate-limit";
+import {
+  CONNECTION_REQUEST_LIMIT_PER_WINDOW,
+  CONNECTION_REQUEST_WINDOW_MS,
+} from "../constants/connection.constants";
+import {
+  HANDLE_LIMIT_PER_WINDOW,
+  HANDLE_THROTTLE_WINDOW_MS,
+} from "../constants/handle.constants";
+import {
+  accountTracker,
+  connectionRequestKey,
+  sharedAccountKey,
+} from "./account-rate-limit";
 
 const ACCOUNT_A = "10000000-0000-4000-8000-00000000000a";
 const ACCOUNT_B = "10000000-0000-4000-8000-00000000000b";
@@ -57,6 +69,55 @@ describe("sharedAccountKey", () => {
 
     expect(sharedAccountKey(context, ACCOUNT_A, "default")).not.toBe(
       sharedAccountKey(context, ACCOUNT_B, "default"),
+    );
+  });
+});
+
+describe("connectionRequestKey", () => {
+  it("is one counter per account for the whole route, whatever handler asks", () => {
+    expect(
+      connectionRequestKey(
+        contextOf("create", "ConnectionController"),
+        ACCOUNT_A,
+        "default",
+      ),
+    ).toBe(
+      connectionRequestKey(
+        contextOf("other", "SomethingElse"),
+        ACCOUNT_A,
+        "default",
+      ),
+    );
+  });
+
+  it("differs from one account to the next", () => {
+    const context = contextOf("create", "ConnectionController");
+
+    expect(connectionRequestKey(context, ACCOUNT_A, "default")).not.toBe(
+      connectionRequestKey(context, ACCOUNT_B, "default"),
+    );
+  });
+
+  it("never collides with the handle lookup's counter for the same account", () => {
+    const context = contextOf("create", "ConnectionController");
+
+    expect(connectionRequestKey(context, ACCOUNT_A, "default")).not.toBe(
+      sharedAccountKey(context, ACCOUNT_A, "default"),
+    );
+  });
+});
+
+describe("the two request budgets", () => {
+  it("asking someone to connect is 30 a DAY per account (the owner's rule)", () => {
+    expect(CONNECTION_REQUEST_LIMIT_PER_WINDOW).toBe(30);
+    expect(CONNECTION_REQUEST_WINDOW_MS).toBe(24 * 60 * 60 * 1000);
+  });
+
+  it("the handle lookup stays 30 a MINUTE: a different, shorter budget", () => {
+    expect(HANDLE_LIMIT_PER_WINDOW).toBe(30);
+    expect(HANDLE_THROTTLE_WINDOW_MS).toBe(60 * 1000);
+    expect(CONNECTION_REQUEST_WINDOW_MS).toBeGreaterThan(
+      HANDLE_THROTTLE_WINDOW_MS,
     );
   });
 });

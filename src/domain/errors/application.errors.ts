@@ -9,6 +9,7 @@ interface CodedError {
 const NOT_FOUND_CODES: Readonly<Record<string, ErrorCode>> = {
   Booking: "BOOKING_NOT_FOUND",
   "Booking traveler": "BOOKING_TRAVELER_NOT_FOUND",
+  Connection: "CONNECTION_NOT_FOUND",
   Handle: "HANDLE_NOT_FOUND",
   Profile: "PROFILE_NOT_FOUND",
   Traveler: "TRAVELER_NOT_FOUND",

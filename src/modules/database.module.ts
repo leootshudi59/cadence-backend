@@ -2,6 +2,7 @@ import { Global, Module } from "@nestjs/common";
 import {
   BOOKING_REPOSITORY,
   BOOKING_TRAVELER_REPOSITORY,
+  CONNECTION_REPOSITORY,
   IDENTITY_REPOSITORY,
   LOCATION_REPOSITORY,
   PARTICIPANT_REPOSITORY,
@@ -14,6 +15,7 @@ import { IdentityRepository } from "../repositories/identity.repository";
 import { PrismaService } from "../repositories/prisma.service";
 import { PrismaBookingTravelerRepository } from "../repositories/prisma/prisma-booking-traveler.repository";
 import { PrismaBookingRepository } from "../repositories/prisma/prisma-booking.repository";
+import { PrismaConnectionRepository } from "../repositories/prisma/prisma-connection.repository";
 import { PrismaLocationRepository } from "../repositories/prisma/prisma-location.repository";
 import { PrismaParticipantRepository } from "../repositories/prisma/prisma-participant.repository";
 import { PrismaPersonRepository } from "../repositories/prisma/prisma-person.repository";
@@ -25,6 +27,7 @@ import { RlsUnitOfWork } from "../repositories/rls-unit-of-work";
 const repositoryProviders = [
   { provide: PROFILE_REPOSITORY, useClass: PrismaProfileRepository },
   { provide: PERSON_REPOSITORY, useClass: PrismaPersonRepository },
+  { provide: CONNECTION_REPOSITORY, useClass: PrismaConnectionRepository },
   { provide: TRAVELER_REPOSITORY, useClass: PrismaTravelerRepository },
   { provide: TRIP_REPOSITORY, useClass: PrismaTripRepository },
   { provide: PARTICIPANT_REPOSITORY, useClass: PrismaParticipantRepository },
@@ -40,6 +43,7 @@ const repositoryProviders = [
 const repositoryTokens = [
   PROFILE_REPOSITORY,
   PERSON_REPOSITORY,
+  CONNECTION_REPOSITORY,
   TRAVELER_REPOSITORY,
   TRIP_REPOSITORY,
   PARTICIPANT_REPOSITORY,

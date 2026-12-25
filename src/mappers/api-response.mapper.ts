@@ -9,6 +9,11 @@ import {
   type BookingResponse,
 } from "../dtos/booking";
 import type { BookingTravelerResponse } from "../dtos/booking-traveler";
+import type {
+  ConnectionPersonResponse,
+  ConnectionStateResponse,
+  GetConnectionsResponse,
+} from "../dtos/connection";
 import type { ParticipantResponse } from "../dtos/participant";
 import type { PersonByHandleResponse } from "../dtos/people";
 import type { ProfileResponse } from "../dtos/profile";
@@ -16,6 +21,11 @@ import type { TravelerResponse } from "../dtos/traveler";
 import type { TripResponse } from "../dtos/trip";
 import type { ViolationResponse } from "../dtos/violation";
 import type { Violation } from "../domain/engine/types";
+import type {
+  ConnectionPerson,
+  GroupedConnections,
+} from "../domain/connections";
+import type { ConnectionState } from "../services/connection.service";
 import type { BookingRecord } from "../repositories/interfaces/IBookingRepository";
 import type { PersonByHandle } from "../repositories/interfaces/IPersonRepository";
 import type { TripRecord } from "../repositories/interfaces/ITripRepository";
@@ -60,6 +70,41 @@ export function personByHandleResponse(
     handle: person.handle,
     displayName: person.displayName,
     isSelf: person.isSelf,
+  };
+}
+
+/**
+ * Picks the three fields of the OTHER person, one by one, so a field added to a
+ * row later can never reach a response.
+ */
+export function connectionPersonResponse(
+  person: ConnectionPerson,
+): ConnectionPersonResponse {
+  return {
+    connectionId: person.connectionId,
+    handle: person.handle,
+    displayName: person.displayName,
+  };
+}
+
+export function connectionsResponse(
+  grouped: GroupedConnections,
+): GetConnectionsResponse {
+  return {
+    cadencers: grouped.cadencers.map(connectionPersonResponse),
+    incoming: grouped.incoming.map(connectionPersonResponse),
+    outgoing: grouped.outgoing.map(connectionPersonResponse),
+  };
+}
+
+export function connectionStateResponse(
+  state: ConnectionState,
+): ConnectionStateResponse {
+  return {
+    connectionId: state.connectionId,
+    handle: state.handle,
+    displayName: state.displayName,
+    status: state.status,
   };
 }
 

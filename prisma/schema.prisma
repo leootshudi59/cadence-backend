@@ -78,6 +78,11 @@ enum InviteStatus {
   DECLINED
 }
 
+enum ConnectionStatus {
+  PENDING
+  ACCEPTED
+}
+
 enum BookingType {
   FLIGHT
   TRAIN
@@ -169,6 +174,9 @@ model Profile {
   traveler       TravelerProfile?  @relation("TravelerAccount")
   trips          Trip[]
   rawIngestions  RawIngestion[]
+
+  connectionsRequested Connection[] @relation("ConnectionRequester")
+  connectionsReceived  Connection[] @relation("ConnectionAddressee")
 
   @@map("profiles")
 }
@@ -344,6 +352,25 @@ model TripParticipant {
 
   @@unique([tripId, travelerId], map: "trip_participants_trip_id_traveler_id_key")
   @@map("trip_participants")
+}
+
+/// A connection between two ACCOUNTS (not travelers). The one-row-per-pair
+/// unique index, the no-self-connection CHECK and the pending/accepted
+/// timestamp CHECK live in the migration: Prisma cannot express them.
+model Connection {
+  id          String           @id @default(dbgenerated("gen_random_uuid()")) @map("id") @db.Uuid
+  requesterId String           @map("requester_id") @db.Uuid
+  addresseeId String           @map("addressee_id") @db.Uuid
+  status      ConnectionStatus @map("status")
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  respondedAt DateTime?        @map("responded_at") @db.Timestamptz(6)
+
+  requester Profile @relation("ConnectionRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+  addressee Profile @relation("ConnectionAddressee", fields: [addresseeId], references: [id], onDelete: Cascade)
+
+  @@index([requesterId], map: "connections_requester_id_idx")
+  @@index([addresseeId], map: "connections_addressee_id_idx")
+  @@map("connections")
 }
 
 model Booking {

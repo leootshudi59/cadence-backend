@@ -38,6 +38,7 @@ const ids = {
 const applicationTables = [
   "booking_travelers",
   "bookings",
+  "connections",
   "country_rules",
   "data_sources",
   "expense_shares",

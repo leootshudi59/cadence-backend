@@ -33,3 +33,16 @@ export function sharedAccountKey(
 ): string {
   return `account-handles:${throttlerName}:${tracker}`;
 }
+
+/**
+ * The counter of connection requests: one per account for the whole route, with
+ * its own prefix so it can never be mistaken for the handle lookup's counter
+ * (they also live in separate stores).
+ */
+export function connectionRequestKey(
+  _context: ExecutionContext,
+  tracker: string,
+  throttlerName: string,
+): string {
+  return `account-connection-requests:${throttlerName}:${tracker}`;
+}

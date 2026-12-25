@@ -29,6 +29,22 @@ const SERVICE_ROLE_EXEMPT_FILES = [
   "src/__tests__/**",
 ];
 
+// One import pattern per layer src/domain must never reach: the layer's files
+// (`**/<layer>/**`) and its directory itself, written relative from the three
+// depths src/domain uses (`../`, `../../`, `../../../`).
+function domainMustNotImportLayer(layer, reason) {
+  return {
+    group: [
+      `**/${layer}/**`,
+      ...["../", "../../", "../../../"].flatMap((up) => [
+        `${up}${layer}`,
+        `${up}${layer}/*`,
+      ]),
+    ],
+    message: `src/domain must not import from src/${layer} — ${reason}`,
+  };
+}
+
 export default tseslint.config(
   {
     ignores: [
@@ -133,17 +149,24 @@ export default tseslint.config(
               message:
                 "src/domain must not depend on NestJS or Express — it is pure business logic with no I/O.",
             },
-            {
-              group: [
-                "**/repositories/**",
-                "../repositories",
-                "../repositories/*",
-                "../../repositories",
-                "../../repositories/*",
-              ],
-              message:
-                "src/domain must not import from src/repositories — repositories depend on domain, never the other way around.",
-            },
+            // The layers ABOVE the domain: they depend on it, never the other way
+            // around (a file or a whole directory, from any depth of src/domain).
+            domainMustNotImportLayer(
+              "repositories",
+              "repositories depend on domain, never the other way around.",
+            ),
+            domainMustNotImportLayer(
+              "services",
+              "services depend on domain, never the other way around.",
+            ),
+            domainMustNotImportLayer(
+              "controllers",
+              "controllers depend on domain, never the other way around.",
+            ),
+            domainMustNotImportLayer(
+              "modules",
+              "modules depend on domain, never the other way around.",
+            ),
             {
               group: [
                 "node:*",

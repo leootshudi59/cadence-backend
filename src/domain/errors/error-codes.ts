@@ -89,6 +89,11 @@ export const ERROR_CODE_INFO = {
     status: 404,
     meaning: "No account has exactly this handle.",
   },
+  CONNECTION_NOT_FOUND: {
+    status: 404,
+    meaning:
+      "No such connection request or connection, or it is not yours to answer or remove this way.",
+  },
   // 409
   TRAVELER_REQUIRED: {
     status: 409,
@@ -114,6 +119,19 @@ export const ERROR_CODE_INFO = {
   HANDLE_TAKEN: {
     status: 409,
     meaning: "Another account already has this handle.",
+  },
+  HANDLE_REQUIRED: {
+    status: 409,
+    meaning: "Set your own handle before asking someone to connect.",
+  },
+  ALREADY_CONNECTED: {
+    status: 409,
+    meaning: "You and this person are already Cadencers.",
+  },
+  REQUEST_ALREADY_SENT: {
+    status: 409,
+    meaning:
+      "You already asked this person to connect and they have not answered.",
   },
   // 422: well-formed, but the content cannot be accepted
   DATE_RANGE_INVALID: {
@@ -203,6 +221,10 @@ export const ERROR_CODE_INFO = {
   HOME_ZONE_INVALID: {
     status: 422,
     meaning: "The home time zone is not a valid IANA zone.",
+  },
+  CANNOT_CONNECT_SELF: {
+    status: 422,
+    meaning: "This handle is yours: a connection needs two different people.",
   },
 } as const satisfies Record<
   string,

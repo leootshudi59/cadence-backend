@@ -31,6 +31,10 @@ const expectedPaths = [
   "/auth/verify",
   "/bookings/{bookingId}/travelers",
   "/bookings/{bookingId}/travelers/{bookingTravelerId}",
+  "/connections",
+  "/connections/{connectionId}",
+  "/connections/{connectionId}/accept",
+  "/connections/{connectionId}/decline",
   "/health",
   "/openapi.json",
   "/people/by-handle/{handle}",
@@ -70,6 +74,11 @@ const expectedOperations = [
   ["put", "/profile", 200],
   ["put", "/profile/handle", 200],
   ["get", "/people/by-handle/{handle}", 200],
+  ["post", "/connections", 201],
+  ["get", "/connections", 200],
+  ["post", "/connections/{connectionId}/accept", 200],
+  ["post", "/connections/{connectionId}/decline", 200],
+  ["delete", "/connections/{connectionId}", 200],
   ["post", "/travelers", 201],
   ["get", "/travelers", 200],
   ["get", "/travelers/{travelerId}", 200],
@@ -218,7 +227,7 @@ describe("Nest Express and OpenAPI contract", () => {
         ).length,
       0,
     );
-    expect(operationCount).toBe(38);
+    expect(operationCount).toBe(43);
   });
 
   it("documents the sign-up routes: their bodies, their 202 answers, and 401 only where it can happen", async () => {
@@ -413,6 +422,135 @@ describe("Nest Express and OpenAPI contract", () => {
     expect(
       Object.keys(document.paths).filter((path) => path.startsWith("/people")),
     ).toEqual(["/people/by-handle/{handle}"]);
+  });
+
+  it("documents the connection contract: three fields per person, the throttled request, the answers and the new codes", async () => {
+    const response = await request(httpServer(app))
+      .get("/openapi.json")
+      .set("Authorization", "Bearer valid")
+      .expect(200);
+    const document = z
+      .object({
+        components: z.object({
+          schemas: z.record(z.string(), z.record(z.string(), z.unknown())),
+        }),
+        paths: z.record(z.string(), z.record(z.string(), z.unknown())),
+      })
+      .parse(response.body);
+    const schemas = document.components.schemas;
+    const record = (value: unknown): Record<string, unknown> =>
+      z.record(z.string(), z.unknown()).parse(value ?? {});
+    const properties = (name: string): Record<string, unknown> =>
+      record(schemas[name]?.["properties"]);
+    const required = (name: string): unknown[] =>
+      z.array(z.unknown()).parse(schemas[name]?.["required"] ?? []);
+    const operation = (path: string, method: string) =>
+      z
+        .object({
+          operationId: z.string(),
+          parameters: z
+            .array(z.object({ in: z.string(), name: z.string() }))
+            .optional(),
+          responses: z.record(z.string(), z.unknown()),
+        })
+        .parse(document.paths[path]?.[method]);
+
+    // The request names the other person by handle and nothing else.
+    expect(Object.keys(properties("PostConnectionDto"))).toEqual(["handle"]);
+
+    // Every person of a list is exactly these three fields.
+    const listProperties = properties("GetConnectionsResponseDto_Output");
+    expect(Object.keys(listProperties).sort()).toEqual([
+      "cadencers",
+      "incoming",
+      "outgoing",
+    ]);
+    for (const group of ["cadencers", "incoming", "outgoing"]) {
+      const items = record(record(listProperties[group])["items"]);
+      expect(Object.keys(record(items["properties"])).sort(), group).toEqual([
+        "connectionId",
+        "displayName",
+        "handle",
+      ]);
+      expect(items["additionalProperties"], group).toBe(false);
+    }
+
+    // The request and accept answers add only the state.
+    expect(
+      Object.keys(properties("ConnectionStateResponseDto_Output")).sort(),
+    ).toEqual(["connectionId", "displayName", "handle", "status"]);
+    expect(required("ConnectionStateResponseDto_Output").sort()).toEqual([
+      "connectionId",
+      "displayName",
+      "handle",
+      "status",
+    ]);
+    expect(
+      record(properties("ConnectionStateResponseDto_Output")["status"])["enum"],
+    ).toEqual(["PENDING", "ACCEPTED"]);
+
+    // Operation ids the web will generate its client from.
+    expect(operation("/connections", "post").operationId).toBe(
+      "postConnection",
+    );
+    expect(operation("/connections", "get").operationId).toBe("getConnections");
+    expect(
+      operation("/connections/{connectionId}/accept", "post").operationId,
+    ).toBe("acceptConnection");
+    expect(
+      operation("/connections/{connectionId}/decline", "post").operationId,
+    ).toBe("declineConnection");
+    expect(operation("/connections/{connectionId}", "delete").operationId).toBe(
+      "deleteConnection",
+    );
+
+    // Only the request is throttled, and it documents the 429.
+    expect(Object.keys(operation("/connections", "post").responses)).toContain(
+      "429",
+    );
+    for (const [path, method] of [
+      ["/connections", "get"],
+      ["/connections/{connectionId}/accept", "post"],
+      ["/connections/{connectionId}/decline", "post"],
+      ["/connections/{connectionId}", "delete"],
+    ] as const) {
+      expect(
+        Object.keys(operation(path, method).responses),
+        `${method} ${path}`,
+      ).not.toContain("429");
+    }
+
+    // The three routes that act on one connection take its id in the path.
+    for (const [path, method] of [
+      ["/connections/{connectionId}/accept", "post"],
+      ["/connections/{connectionId}/decline", "post"],
+      ["/connections/{connectionId}", "delete"],
+    ] as const) {
+      expect(operation(path, method).parameters, `${method} ${path}`).toEqual([
+        expect.objectContaining({ in: "path", name: "connectionId" }),
+      ]);
+    }
+
+    // No list or search of people exists besides the exact lookup.
+    expect(
+      Object.keys(document.paths).filter(
+        (path) => path.startsWith("/people") || path.includes("search"),
+      ),
+    ).toEqual(["/people/by-handle/{handle}"]);
+
+    // The five new codes are in the documented list of codes.
+    const codeDescription = String(
+      record(properties("ErrorResponseDto")["code"])["description"],
+    );
+    for (const code of [
+      "CONNECTION_NOT_FOUND",
+      "HANDLE_REQUIRED",
+      "ALREADY_CONNECTED",
+      "REQUEST_ALREADY_SENT",
+      "CANNOT_CONNECT_SELF",
+    ]) {
+      expect(codeDescription, code).toContain(`\`${code}\``);
+    }
   });
 
   it("documents the booking contract: travelers on create and update, coordinates in the answer", async () => {

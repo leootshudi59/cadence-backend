@@ -13,6 +13,7 @@ import { ApiExceptionFilter } from "./filters/api-exception.filter";
 import { SupabaseAuthGuard } from "./guards/supabase-auth.guard";
 import { AuthModule } from "./modules/auth.module";
 import { BookingModule } from "./modules/booking.module";
+import { ConnectionModule } from "./modules/connection.module";
 import { DatabaseModule } from "./modules/database.module";
 import { PeopleModule } from "./modules/people.module";
 import { ProfileModule } from "./modules/profile.module";
@@ -33,6 +34,7 @@ import { OpenApiDocumentService } from "./openapi/openapi-document.service";
     AuthModule,
     ProfileModule,
     PeopleModule,
+    ConnectionModule,
     TravelerModule,
     TripModule,
     BookingModule,
